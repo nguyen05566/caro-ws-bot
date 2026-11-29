@@ -32,10 +32,10 @@ jobs:
         pip install playwright
         python3 -m playwright install chromium --with-deps
 
-    - name: Run bot (run_caro_nguyen066.py)
+    - name: Run bot (run_caro_game8.py)
       run: |
         mkdir -p /tmp/kilo
-        python3 -u run_caro_nguyen066.py --runtime ${{ inputs.runtime || '20000' }}
+        python3 -u run_caro_game8.py --runtime ${{ inputs.runtime || '20000' }}
 
     - name: Upload log
       if: always()
