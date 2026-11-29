@@ -75,49 +75,62 @@ def fetch_game8_frame():
     """Mở game8.io, bấm Play now, bắt toàn bộ frame cmd 60236 (chứa JWT)."""
     frame_holder = {}
 
-    with sync_playwright() as p:
-        ctx = p.chromium.launch_persistent_context(
-            user_data_dir=PROFILE, headless=True,
-            args=['--no-sandbox', '--disable-dev-shm-usage'],
-            viewport={'width': 1280, 'height': 900})
-        pg = ctx.pages[0] if ctx.pages else ctx.new_page()
+    for attempt in range(3):
+        log(f'fetch_game8_frame attempt {attempt + 1}/3')
+        with sync_playwright() as p:
+            ctx = p.chromium.launch_persistent_context(
+                user_data_dir=PROFILE, headless=True,
+                args=['--no-sandbox', '--disable-dev-shm-usage',
+                      '--disable-blink-features=AutomationControlled'],
+                viewport={'width': 1280, 'height': 900})
+            pg = ctx.pages[0] if ctx.pages else ctx.new_page()
 
-        def on_ws(ws):
-            url = ws.url
-            if not ('game8.io' in url or 'vh9.me' in url or 'gamevh.me' in url):
-                return
-            def on_sent(data):
+            def on_ws(ws):
+                url = ws.url
+                if not ('game8.io' in url or 'vh9.me' in url or 'gamevh.me' in url):
+                    return
+                def on_sent(data):
+                    try:
+                        if isinstance(data, (bytes, bytearray)) and len(data) > 100:
+                            cmd = (data[0] << 8) | data[1]
+                            if cmd == 60236 and 'frame' not in frame_holder:
+                                frame_holder['frame'] = bytes(data)
+                    except Exception:
+                        pass
+                ws.on('framesent', on_sent)
+            pg.on('websocket', on_ws)
+
+            try:
+                pg.goto(GAME8_URL, wait_until='networkidle', timeout=60000)
+            except Exception:
                 try:
-                    if isinstance(data, (bytes, bytearray)) and len(data) > 100:
-                        cmd = (data[0] << 8) | data[1]
-                        if cmd == 60236 and 'frame' not in frame_holder:
-                            frame_holder['frame'] = bytes(data)
-                except Exception:
-                    pass
-            ws.on('framesent', on_sent)
-        pg.on('websocket', on_ws)
+                    pg.goto(GAME8_URL, wait_until='domcontentloaded', timeout=60000)
+                except Exception as e:
+                    log(f'  goto lỗi: {e}')
+            pg.wait_for_timeout(6000)
+            try:
+                pg.evaluate("(() => { const b = document.getElementById('g8plugin__splash-button'); if (b) b.click(); })()")
+            except Exception:
+                pass
+            # also try clicking by text
+            try:
+                pg.get_by_role('button', name='Play now').first.click(timeout=5000)
+            except Exception:
+                pass
+            t0 = time.time()
+            while time.time() - t0 < 30 and 'frame' not in frame_holder:
+                pg.wait_for_timeout(1000)
+            ctx.close()
 
-        log('Mở game8.io/game/chess-online ...')
-        pg.goto(GAME8_URL, wait_until='domcontentloaded', timeout=45000)
-        pg.wait_for_timeout(4000)
-        try:
-            pg.evaluate("(() => { const b = document.getElementById('g8plugin__splash-button'); if (b) b.click(); })()")
-        except Exception:
-            pass
-        t0 = time.time()
-        while time.time() - t0 < 30 and 'frame' not in frame_holder:
-            pg.wait_for_timeout(1000)
-        ctx.close()
+        if 'frame' in frame_holder:
+            f = frame_holder['frame']
+            log(f'  OK frame cmd 60236 bắt được ({len(f)} bytes)')
+            return f
+        log('  không bắt được frame, thử lại...')
 
-    if 'frame' not in frame_holder:
-        log('✗ Không bắt được frame cmd 60236 từ game8.io')
-        sys.exit(1)
-    f = frame_holder['frame']
-    log(f'✓ Frame cmd 60236 bắt được ({len(f)} bytes)')
-    return f
+    log('X Không bắt được frame cmd 60236 từ game8.io sau 3 lần')
+    sys.exit(1)
 
-
-# ---------- 2. Bridge JWT → gamevh web session ----------
 def bridge_to_web(frame_bytes):
     """WS login gamevh bằng frame game8 -> (nick, token, ws_thread). WS giữ mở 60s."""
     import re, threading
