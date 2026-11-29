@@ -1,20 +1,18 @@
-name: Caro WS Bot
+name: Caro Bot (gamvh.user.js)
 
 on:
   workflow_dispatch:
     inputs:
-      bet_xu:
-        description: 'Mức cược bàn tự tạo (xu)'
-        required: false
-        default: '4000'
       runtime:
         description: 'Runtime giây (max ~20000 để vừa job 350m)'
         required: false
         default: '20000'
-      max_games:
-        description: 'Dừng sau N ván (0 = không giới hạn)'
-        required: false
-        default: '0'
+  schedule:
+    - cron: '0 */6 * * *'
+
+concurrency:
+  group: caro-bot
+  cancel-in-progress: false
 
 jobs:
   run-bot:
@@ -31,27 +29,19 @@ jobs:
 
     - name: Install dependencies
       run: |
-        pip install websockets playwright
+        pip install playwright
         python3 -m playwright install chromium --with-deps
 
-    - name: Write cookie from secret
-      run: printf '%s' "${{ secrets.FB_COOKIE }}" > ck2.txt
-
-    - name: Run bot
+    - name: Run bot (run_caro_nguyen066.py)
       run: |
-        python3 -u ws_bot_ck2.py \
-          --cookie-file ck2.txt \
-          --token-file state/tokens/ck2_token.json \
-          --bet-xu ${{ inputs.bet_xu }} \
-          --runtime ${{ inputs.runtime }} \
-          --max-games ${{ inputs.max_games }}
+        mkdir -p /tmp/kilo
+        python3 -u run_caro_nguyen066.py --runtime ${{ inputs.runtime || '20000' }}
 
-    - name: Upload state (tokens, logs)
+    - name: Upload log
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: bot-state
-        path: |
-          state/
-        retention-days: 7
+        name: embryo-log
+        path: embryo-engine/log/
+        retention-days: 3
         if-no-files-found: ignore
