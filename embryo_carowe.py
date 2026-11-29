@@ -11,7 +11,7 @@ import threading
 import time
 from pathlib import Path
 
-ENGINE_DIR = Path('/root/caro-ws-bot/embryo-engine')
+ENGINE_DIR = Path(__file__).resolve().parent / 'embryo-engine'
 EMBRYO_BINARY = 'pbrain-embryo'          # aarch64 native (md5 trùng jieqi-core)
 EMBRYO_TIMEOUT_TURN = 2000               # 2s/nước — như arena12k
 EMBRYO_MATCH_TIMEOUT = 1800000
