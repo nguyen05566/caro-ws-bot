@@ -131,6 +131,54 @@ def fetch_game8_frame():
     log('X Không bắt được frame cmd 60236 từ game8.io sau 3 lần')
     sys.exit(1)
 
+def claim_daily_bonus():
+    """Mở game8 chess-online, collect daily bonus (+ double via ad nếu được)."""
+    log('Claim daily bonus trên game8...')
+    with sync_playwright() as p:
+        ctx = p.chromium.launch_persistent_context(
+            user_data_dir=PROFILE, headless=True,
+            args=['--no-sandbox', '--disable-dev-shm-usage',
+                  '--disable-blink-features=AutomationControlled'],
+            viewport={'width': 1280, 'height': 900})
+        pg = ctx.pages[0] if ctx.pages else ctx.new_page()
+        try:
+            pg.goto(GAME8_URL, wait_until='networkidle', timeout=60000)
+        except Exception:
+            pg.goto(GAME8_URL, wait_until='domcontentloaded', timeout=60000)
+        pg.wait_for_timeout(5000)
+        try:
+            pg.evaluate("(() => { const b = document.getElementById('g8plugin__splash-button'); if (b) b.click(); })()")
+        except Exception:
+            pass
+        pg.wait_for_timeout(10000)
+        gf = None
+        for f in pg.frames:
+            if 'revision.game8.io' in f.url:
+                gf = f
+                break
+        if not gf:
+            log('  [claim] không tìm thấy game frame')
+            ctx.close()
+            return
+        # collect daily bonus (claim false)
+        try:
+            gf.evaluate("(() => { try { dailyReward.claim(false); return 'ok'; } catch(e) { return 'err: ' + e.message; } })()")
+            log('  [claim] dailyReward.claim(false) đã gọi')
+        except Exception as e:
+            log(f'  [claim] lỗi claim(false): {e}')
+        pg.wait_for_timeout(3000)
+        # try double via ad
+        try:
+            gf.evaluate("(() => { try { dailyReward.claim(true); return 'ok'; } catch(e) { return 'err: ' + e.message; } })()")
+            log('  [claim] dailyReward.claim(true) (double) đã gọi')
+        except Exception as e:
+            log(f'  [claim] lỗi claim(true): {e}')
+        pg.wait_for_timeout(5000)
+        bal = gf.evaluate("document.body.innerText.match(/^(\\d+)/)?.[1] || '0'")
+        log(f'  [claim] balance sau claim: {bal} coin')
+        ctx.close()
+
+
 def bridge_to_web(frame_bytes):
     """WS login gamevh bằng frame game8 -> (nick, token, ws_thread). WS giữ mở 60s."""
     import re, threading
@@ -197,6 +245,9 @@ def bridge_to_web(frame_bytes):
     return nick, token, th
 
 # ---------- main ----------
+# 0. claim daily bonus trên game8
+claim_daily_bonus()
+
 # 1. lấy frame từ game8 (sync_playwright riêng)
 frame = fetch_game8_frame()
 
