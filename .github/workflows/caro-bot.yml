@@ -34,7 +34,7 @@ jobs:
 
     - name: Run bot (run_caro_game8.py)
       run: |
-        mkdir -p /tmp/kilo
+        mkdir -p /tmp/kilo embryo-engine/log
         python3 -u run_caro_game8.py --runtime ${{ inputs.runtime || '20000' }}
 
     - name: Upload log
