@@ -4,7 +4,9 @@ Protocol gomocup: RECTSTART 15,19 + BOARD/TURN sync, INFO ponder 1, timeout 2s/n
 Dùng: python3 embryo_carowe.py  (test độc lập) hoặc import class cho runner."""
 import os
 import re
+import resource
 import selectors
+import signal
 import subprocess
 import sys
 import threading
@@ -15,6 +17,19 @@ ENGINE_DIR = Path(__file__).resolve().parent / 'embryo-engine'
 EMBRYO_BINARY = 'pbrain-embryo'          # aarch64 native (md5 trùng jieqi-core)
 EMBRYO_TIMEOUT_TURN = 2000               # 2s/nước — như arena12k
 EMBRYO_MATCH_TIMEOUT = 1800000
+ENGINE_AS_LIMIT_MB = int(os.environ.get('CARO_ENGINE_AS_LIMIT_MB', '0') or 0)
+
+
+def _engine_limits():
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    if ENGINE_AS_LIMIT_MB > 0:
+        limit = ENGINE_AS_LIMIT_MB * 1024 * 1024
+        try:
+            soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+            if hard == resource.RLIM_INFINITY or hard >= limit:
+                resource.setrlimit(resource.RLIMIT_AS, (limit, hard))
+        except (ValueError, OSError):
+            pass
 
 
 def detect_embryo_binary():
@@ -60,6 +75,20 @@ class EmbryoEngine:
             except Exception:
                 pass
             self._selector = None
+
+    def _death_reason(self):
+        if not self.proc:
+            return ''
+        rc = self.proc.poll()
+        if rc is None:
+            return ''
+        if rc < 0:
+            try:
+                name = signal.Signals(-rc).name
+            except ValueError:
+                name = str(-rc)
+            return f'SIG{name}'
+        return f'exit {rc}'
 
     def _send_time_infos(self):
         self._send(f'INFO timeout_turn {self.timeout_turn}')
@@ -133,13 +162,17 @@ class EmbryoEngine:
 
             self._synced = False
             self._expected_history_len = -1
+            reason = self._death_reason()
+            if reason:
+                print(f'[embryo] engine đã chết ({reason}) — khởi động lại', flush=True)
             self._stop_unlocked()
             if not self.binary:
                 return False
             try:
                 self.proc = subprocess.Popen(
                     [self.binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL, cwd=str(ENGINE_DIR))
+                    stderr=subprocess.DEVNULL, cwd=str(ENGINE_DIR),
+                    preexec_fn=_engine_limits)
                 self._buffer = bytearray()
                 self._init_selector()
                 self.my_side = my_symbol
@@ -162,6 +195,9 @@ class EmbryoEngine:
         with self.lock:
             try:
                 if not self._initialized or not self.proc or self.proc.poll() is not None:
+                    reason = self._death_reason()
+                    if reason:
+                        print(f'[embryo] engine chết ({reason}) — mất nước, fallback JS', flush=True)
                     return None
                 self.my_side = my_side
 

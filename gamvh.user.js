@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         gamevh Caro Auto-Bot (1000xu, embryo caro6 + JS)
 // @namespace    gamevh.caro.bot
-// @version      2.2.0
+// @version        2.3.0
 // @description  Auto tạo bàn caro 20xu + tự chơi (alpha-beta JS thuần, KHÔNG WASM, fallback heuristic) trên gamevh.net — hook WS, dùng session thật
 // @author       you
 // @match        https://gamevh.net/*
@@ -15,7 +15,7 @@
 
   // ======================= CẤU HÌNH =======================
   const CFG = {
-    betIdDefault: 5,          // 0=20xu, 1=40, 2=100, 3=200, 4=400, 5=1000, 6=2000
+    betIdDefault: 4,          // 0=20xu, 1=40, 2=100, 3=200, 4=400, 5=1000, 6=2000
     moveDelayMin: 1200,       // ms trễ nước đi
     moveDelayMax: 2800,
     retryDelay: 1200,         // ms thử lại sau nước bị từ chối
@@ -23,7 +23,7 @@
     rematchTimeout: 30000,    // ms — không start lại → rời bàn, tạo bàn mới
     createRetry: 10000,
     createIdle: 6000,
-    autoScale: false,          // false = cược cố định 1000xu theo betIdDefault
+    autoScale: false,          // false = cược cố định (đang đặt 400xu)
     engineBridge: true,        // xin nước từ engine ngoài (embryo) qua runner
     bridgeTimeout: 20000,      // ms — hết hạn request embryo → fallback engine JS
   };
@@ -353,7 +353,7 @@ function GomokuEngine() {
     forceMove: false,        // retry một lần sau khi nước bị từ chối
     balance: 0, balanceAtGo: null,
     wld: [0, 0, 0], wagered: 0,
-    turnTimer: null, readyTimer: null, createTimer: null,
+    turnTimer: null, readyTimer: null, createTimer: null, pingTimer: null,
     lastCreate: 0, lastGoAt: 0,
     enabledAt: 0,
     lastWsUrl: null,
@@ -484,16 +484,18 @@ function GomokuEngine() {
   }
   function frameCreate(betId) {
     const p = [...u16b(CMD.CREATE_RULE), betId & 255, 2];
-    for (const [k, v] of [['formattedName', ''], ['password', '']]) {
+    for (const [k, v] of [['formattedName', 'Bàn Caro Việt'], ['password', '']]) {
       p.push(k.length, ...Array.from(k).map(c => c.charCodeAt(0) & 255));
       const e = []; for (const c of v) { const cp = c.codePointAt(0); e.push((cp >> 8) & 255, cp & 255); }
-      p.push((e.length >> 8) & 255, e.length & 255, ...e);
+      p.push((v.length >> 8) & 255, v.length & 255, ...e);
     }
     return new Uint8Array(p);
   }
   function framePlay(pos) { return new Uint8Array([...u16b(CMD.PLAY), (pos >> 8) & 255, pos & 255]); }
   // GET_TABLE_DATA_EX (433): u16 cmd + ascii("") — trả slot/symbol/lượt/balance/bàn
   function frameGetTable() { return new Uint8Array([...u16b(CMD.GET_TABLE_DATA_EX), 0]); }
+  function framePing() { return new Uint8Array(u16b(CMD.PING)); }
+  function framePong() { return new Uint8Array(u16b(CMD.PONG)); }
 
   // ======================= BÀN CỜ =======================
   function resizeBoard(w, h) {
@@ -1111,11 +1113,16 @@ function GomokuEngine() {
       log('● WS connect: ' + url);
       send(frameEnterPlace(), 'ENTER_PLACE Lobby.caro.0');   // đảm bảo vào room sau reload
       status('WS kết nối — bấm BẬT để auto');
+      clearInterval(S.pingTimer);
+      S.pingTimer = setInterval(() => {
+        if (S.ws && S.ws.readyState === 1) send(framePing(), 'PING (keepalive)');
+      }, 15000);
     });
     ws.addEventListener('close', () => {
       if (S.ws === ws) {
         S.ws = null; S.atTable = false; S.playing = false; S.creating = false;
         clearTimeout(S.readyTimer);
+        clearInterval(S.pingTimer);
         log('○ WS đóng');
         status('Mất kết nối WS');
       }
@@ -1127,7 +1134,13 @@ function GomokuEngine() {
         log('● WS frames from: ' + ws.url);
       }
       const d = e.data;
-      if (d instanceof ArrayBuffer) { handleFrame(bufToHex(new Uint8Array(d))); return; }
+      if (d instanceof ArrayBuffer) {
+        const bytes = new Uint8Array(d);
+        const cmd = (bytes[0] << 8) | bytes[1];
+        if (cmd === CMD.PING) { send(framePong(), 'PONG (reply ping)'); return; }
+        handleFrame(bufToHex(bytes));
+        return;
+      }
       if (typeof d === 'string') return;
       if (d instanceof Blob) d.arrayBuffer().then(ab => handleFrame(bufToHex(new Uint8Array(ab)))).catch(() => {});
     });
@@ -1159,7 +1172,7 @@ function GomokuEngine() {
       return resolveBridge(x == null || x < 0 ? null : [x, y]);
     };
     initAI();
-    log('Userscript v2.2.0 — bridge embryo caro6 (runner) + fallback JS, cược cố định 1000xu');
+    log('Userscript v2.3.0 — bridge embryo caro6 (runner) + fallback JS, cược cố định 1000xu');
     setInterval(() => {
       if (S.on && !S.atTable && !S.creating && Date.now() - S.lastCreate > CFG.createIdle) {
         if (S.balance === 0 && Date.now() - (S.enabledAt || 0) < 15000) return;   // chờ BALANCE_CHANGED (tối đa 15s)

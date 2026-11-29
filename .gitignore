@@ -15,3 +15,11 @@ xiangqi-ext.crx
 # Chrome sinh tự động
 xiangqi-ext/_metadata/
 game8_session.json
+game8_session_bot2.json
+game8_bot2_credentials.json
+gamevh_session_bot2.json
+
+# supervisor
+logs/
+.supervisor.pid
+.supervisor_state.json

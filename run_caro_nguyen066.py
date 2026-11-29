@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Chạy game_vh bot (gamvh.user.js v2.2 — AI JS thuần + BRIDGE EMBRYO CARO6, cược 20xu)
-với tài khoản nguyen066 trên gamevh.net.
+với tài khoản nguyen066 trên gamevh.net (đổi tài khoản bằng --user/--pass/--profile).
 - Inject userscript ở document-start (add_init_script — tương đương Tampermonkey).
 - Login gamevh.net → vào trang caro → chờ WS → bật bot.
 - Bridge embryo: userscript xin nước qua window.__gvBotBridgePoll(),
@@ -27,13 +27,23 @@ CARO_CANDIDATES = ['https://gamevh.net/p/caro', 'https://gamevh.net/']
 ap = argparse.ArgumentParser()
 ap.add_argument('--runtime', type=float, default=8 * 3600)
 ap.add_argument('--print-every', type=int, default=60)
+ap.add_argument('--user', default=USER)
+ap.add_argument('--pass', dest='password', default=PASS)
+ap.add_argument('--profile', default=PROFILE)
 args = ap.parse_args()
+
+USER = args.user
+PASS = args.password
+PROFILE = args.profile
 
 script = (ROOT / 'gamvh.user.js').read_text()
 
 
 def log(msg):
     print(f'[{time.strftime("%H:%M:%S")}] {msg}', flush=True)
+
+
+log(f'[alias] bot={USER} | profile={PROFILE}')
 
 
 def find_bot_frame(pg, key='__gvBotWS'):
@@ -71,7 +81,15 @@ def caro_link(pg):
 with sync_playwright() as p:
     ctx = p.chromium.launch_persistent_context(
         user_data_dir=PROFILE, headless=True,
-        args=['--no-sandbox', '--disable-dev-shm-usage'],
+        args=[
+            '--no-sandbox', '--disable-dev-shm-usage',
+            '--renderer-process-limit=1',
+            '--disable-extensions', '--disable-background-networking', '--disable-sync',
+            '--disable-default-apps', '--no-first-run', '--no-default-browser-check',
+            '--disable-breakpad', '--disable-crash-reporter', '--disable-gpu', '--mute-audio',
+            '--disable-features=Translate,BackForwardCache,OptimizationHints,MediaRouter,InterestFeedContentSuggestions',
+            '--js-flags=--max-old-space-size=64',
+        ],
         viewport={'width': 1280, 'height': 900})
     ctx.add_init_script(script)
     pg = ctx.pages[0] if ctx.pages else ctx.new_page()
