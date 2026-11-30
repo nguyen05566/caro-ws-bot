@@ -10,7 +10,7 @@ Luồng:
 
 Dùng: python3 run_caro_game8.py --runtime 28800
 """
-import sys, time, argparse, threading, asyncio, os
+import sys, time, argparse, threading, asyncio, os, json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import websockets
@@ -118,7 +118,7 @@ def fetch_game8_frame():
             except Exception:
                 pass
             t0 = time.time()
-            while time.time() - t0 < 30 and 'frame' not in frame_holder:
+            while time.time() - t0 < 120 and 'frame' not in frame_holder:
                 pg.wait_for_timeout(1000)
             ctx.close()
 
@@ -188,12 +188,27 @@ def bridge_to_web(frame_bytes):
         async with websockets.connect('wss://vh9.me/ws/gameServer', max_size=2**23, open_timeout=15) as ws:
             await ws.send(frame_bytes)
             t0 = time.time()
+            last_ping = 0
             while time.time() - t0 < 8:
                 try:
                     m = await asyncio.wait_for(ws.recv(), timeout=1.0)
                 except asyncio.TimeoutError:
                     continue
+                if not isinstance(m, (bytes, bytearray)) or len(m) < 2:
+                    continue
                 cmd = (m[0] << 8) | m[1]
+                if cmd == 301:
+                    try:
+                        await ws.send(bytes([0x01, 0x2C]))
+                    except Exception:
+                        pass
+                    continue
+                if time.time() - last_ping > 15:
+                    try:
+                        await ws.send(bytes([0x01, 0x2D]))
+                    except Exception:
+                        pass
+                    last_ping = time.time()
                 if cmd == 60236:
                     aruns = []
                     cur = b''
@@ -211,19 +226,48 @@ def bridge_to_web(frame_bytes):
                     break
             await ws.send(bytes([0x01, 0x46]))
             t0 = time.time()
+            last_ping = 0
             while time.time() - t0 < 6 and not nick_holder['token']:
                 try:
                     m = await asyncio.wait_for(ws.recv(), timeout=1.0)
                 except asyncio.TimeoutError:
                     continue
-                if (m[0] << 8) | m[1] == 326:
+                if not isinstance(m, (bytes, bytearray)) or len(m) < 2:
+                    continue
+                if (m[0] << 8) | m[1] == 301:
+                    try:
+                        await ws.send(bytes([0x01, 0x2C]))
+                    except Exception:
+                        pass
+                    continue
+                if time.time() - last_ping > 15:
+                    try:
+                        await ws.send(bytes([0x01, 0x2D]))
+                    except Exception:
+                        pass
+                    last_ping = time.time()
+                if len(m) > 4 and (m[0] << 8) | m[1] == 326:
                     nick_holder['token'] = m[4:4 + m[3]].decode()
             t0 = time.time()
+            last_ping = 0
             while time.time() - t0 < 60:
                 try:
-                    await asyncio.wait_for(ws.recv(), timeout=2.0)
+                    m = await asyncio.wait_for(ws.recv(), timeout=2.0)
                 except asyncio.TimeoutError:
                     continue
+                if not isinstance(m, (bytes, bytearray)) or len(m) < 2:
+                    continue
+                if (m[0] << 8) | m[1] == 301:
+                    try:
+                        await ws.send(bytes([0x01, 0x2C]))
+                    except Exception:
+                        pass
+                if time.time() - last_ping > 15:
+                    try:
+                        await ws.send(bytes([0x01, 0x2D]))
+                    except Exception:
+                        pass
+                    last_ping = time.time()
 
     def _run():
         loop = asyncio.new_event_loop()
@@ -278,6 +322,14 @@ with sync_playwright() as p:
         log('✗ Không lấy được JSESSIONID từ browser')
         sys.exit(1)
     log(f'✓ JSESSIONID: {jsid[:30]}...')
+    sess_out = os.environ.get('FLEET_SESSION_OUT', '')
+    if sess_out:
+        try:
+            Path(sess_out).write_text(json.dumps(
+                {'nick': nick, 'saved_at': time.time(), 'cookies': cookies}, indent=1))
+            log(f'✓ Đã lưu session đầy đủ → {sess_out}')
+        except Exception as e:
+            log(f'✗ Lưu session lỗi: {e}')
 
     # 4. mở gamevh với cookie
     ctx = p.chromium.launch_persistent_context(

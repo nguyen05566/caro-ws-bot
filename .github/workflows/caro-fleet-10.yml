@@ -46,14 +46,74 @@ jobs:
       - name: Run bot ${{ matrix.bot }}
         run: |
           mkdir -p /tmp/kilo embryo-engine/log
-          python3 -u run_caro_game8.py --runtime ${{ inputs.runtime || '19000' }}
+          export FLEET_SESSION_OUT=/tmp/fleet_session_${{ matrix.bot }}.json
+          set -o pipefail
+          python3 -u run_caro_game8.py --runtime ${{ inputs.runtime || '19000' }} 2>&1 | tee /tmp/fleet_${{ matrix.bot }}.log
+          NICK=$(grep -aoE 'loginToken=[^ ]+ nick=[^ ]+' /tmp/fleet_${{ matrix.bot }}.log | head -1 | sed 's/.*nick=//' || true)
+          echo "{\"bot\": ${{ matrix.bot }}, \"nick\": \"${NICK}\", \"run_id\": \"${{ github.run_id }}\"}" > nick_${{ matrix.bot }}.json
+          echo "nick=$NICK"
 
-      - name: Upload log
+      - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: fleet-bot-${{ matrix.bot }}
           path: |
+            nick_${{ matrix.bot }}.json
+            /tmp/fleet_session_${{ matrix.bot }}.json
             embryo-engine/log/
-          retention-days: 3
+          retention-days: 30
           if-no-files-found: ignore
+
+  registry:
+    needs: bot
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download nick artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: fleet-bot-*
+          merge-multiple: true
+          path: collected/
+
+      - name: Merge into registry
+        run: |
+          python3 - <<'PY'
+          import json, glob, time
+          try:
+              reg = json.load(open('fleet_registry.json'))
+          except Exception:
+              reg = {}
+          bots = reg.setdefault('bots', [])
+          known = {b.get('nick') for b in bots}
+          added = 0
+          for f in sorted(glob.glob('collected/nick_*.json')):
+              try:
+                  d = json.load(open(f))
+              except Exception:
+                  continue
+              if d.get('nick') and d['nick'] not in known:
+                  bots.append({'nick': d['nick'], 'bot': d.get('bot'),
+                               'run_id': str(d.get('run_id', '')),
+                               'first_seen': time.strftime('%Y-%m-%d %H:%M:%S')})
+                  known.add(d['nick'])
+                  added += 1
+          reg['updated'] = time.strftime('%Y-%m-%d %H:%M:%S')
+          reg['total'] = len(bots)
+          json.dump(reg, open('fleet_registry.json', 'w'), indent=1, ensure_ascii=False)
+          print(f'registry: +{added} nick moi, tong {len(bots)}')
+          PY
+
+      - name: Commit registry
+        run: |
+          git config user.name "fleet-registry"
+          git config user.email "actions@github.com"
+          git add fleet_registry.json
+          git diff --cached --quiet || git commit -m "registry: cap nhat nick bot (run ${{ github.run_id }})"
+          git push

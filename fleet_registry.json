@@ -1,0 +1,96 @@
+{
+ "scans": [
+  {
+   "time": "2026-11-30 04:50:08",
+   "players": []
+  },
+  {
+   "time": "2026-11-30 04:51:30",
+   "players": []
+  },
+  {
+   "time": "2026-11-30 04:52:32",
+   "players": []
+  },
+  {
+   "time": "2026-11-30 04:54:33",
+   "players": [
+    {
+     "id": 282449,
+     "nick": "",
+     "vals": [
+      18578314837033064,
+      9007521383907438,
+      9007534277394464
+     ]
+    }
+   ]
+  }
+ ],
+ "updated": "2026-11-30 05:18:52",
+ "total_nicks": 1,
+ "bots": [
+  {
+   "game8_id": 74376368,
+   "display_name": "Brown Hirthe",
+   "bet": "",
+   "first_seen": "2026-11-30 05:13:43"
+  },
+  {
+   "game8_id": 74376404,
+   "display_name": "Odessa Gleason",
+   "bet": "",
+   "first_seen": "2026-11-30 05:13:43"
+  },
+  {
+   "game8_id": 74376411,
+   "display_name": "Ms. Ana Gorczany Jr.",
+   "bet": "",
+   "first_seen": "2026-11-30 05:13:43"
+  },
+  {
+   "game8_id": 74376449,
+   "display_name": "Domenick Lowe",
+   "bet": "",
+   "first_seen": "2026-11-30 05:13:43"
+  },
+  {
+   "game8_id": 74376384,
+   "display_name": "Dùng",
+   "bet": "",
+   "first_seen": "2026-11-30 05:13:43"
+  },
+  {
+   "game8_id": 74376433,
+   "display_name": "Khoa",
+   "bet": "",
+   "first_seen": "2026-11-30 05:13:43"
+  },
+  {
+   "game8_id": 74371356,
+   "display_name": "Diem",
+   "first_seen": "2026-11-30 05:15:27"
+  },
+  {
+   "game8_id": 73541029,
+   "display_name": "Trương Quốc AnIn",
+   "first_seen": "2026-11-30 05:18:52"
+  },
+  {
+   "game8_id": 74376523,
+   "display_name": "Miss Dixie Hermiston",
+   "first_seen": "2026-11-30 05:18:52"
+  },
+  {
+   "game8_id": 74376504,
+   "display_name": "Michael Jakubowski",
+   "first_seen": "2026-11-30 05:18:52"
+  },
+  {
+   "game8_id": 68891857,
+   "display_name": "Hồ Văn",
+   "first_seen": "2026-11-30 05:18:52"
+  }
+ ],
+ "total": 11
+}
