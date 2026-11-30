@@ -1,0 +1,59 @@
+name: Caro Bot Fleet (10)
+
+on:
+  workflow_dispatch:
+    inputs:
+      runtime:
+        description: 'Runtime giây mỗi bot (max ~19000)'
+        required: false
+        default: '19000'
+  schedule:
+    - cron: '0 */6 * * *'
+
+concurrency:
+  group: caro-fleet-10
+  cancel-in-progress: false
+
+jobs:
+  bot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        bot: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install playwright websockets
+          python3 -m playwright install chromium --with-deps
+
+      - name: Stagger start
+        run: |
+          DELAY=$(( (${{ matrix.bot }} - 1) * 30 ))
+          echo "Bot ${{ matrix.bot }}: delay ${DELAY}s"
+          sleep $DELAY
+
+      - name: Run bot ${{ matrix.bot }}
+        run: |
+          mkdir -p /tmp/kilo embryo-engine/log
+          python3 -u run_caro_game8.py --runtime ${{ inputs.runtime || '19000' }}
+
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fleet-bot-${{ matrix.bot }}
+          path: |
+            embryo-engine/log/
+          retention-days: 3
+          if-no-files-found: ignore
