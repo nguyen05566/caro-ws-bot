@@ -1,0 +1,47 @@
+name: Caro Bot (nguyen066)
+
+on:
+  workflow_dispatch:
+    inputs:
+      runtime:
+        description: 'Runtime giây (max ~20000 để vừa job 350m)'
+        required: false
+        default: '20000'
+  schedule:
+    - cron: '0 */6 * * *'
+
+concurrency:
+  group: caro-bot-nguyen066
+  cancel-in-progress: false
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+
+    - name: Install dependencies
+      run: |
+        pip install playwright websockets
+        python3 -m playwright install chromium --with-deps
+
+    - name: Run bot (run_caro_nguyen066.py)
+      run: |
+        mkdir -p /tmp/kilo embryo-engine/log
+        python3 -u run_caro_nguyen066.py --runtime ${{ inputs.runtime || '20000' }}
+
+    - name: Upload log
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: embryo-log-nguyen066
+        path: embryo-engine/log/
+        retention-days: 3
+        if-no-files-found: ignore
