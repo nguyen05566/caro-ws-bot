@@ -1,0 +1,36 @@
+{
+ "generated_at": "2026-12-03T17:45Z",
+ "source": "and-code MCP trio test (cloudshell + github)",
+ "cloudshell": {
+  "host": "35.240.236.196",
+  "uptime_min": 41,
+  "bots": {
+   "othello": {
+    "tmux": "othello",
+    "engine": "edax 4.7 + GTP setboard patch",
+    "level": 13,
+    "threads": 4,
+    "moves_played": 277,
+    "balance_xu": 430915,
+    "recent_results": [
+     "WIN +285 @17:43",
+     "WIN +285 @17:45"
+    ],
+    "status": "playing"
+   },
+   "caro": {
+    "status": "dead_after_vm_restart",
+    "revive": "tmux new -s caro ..."
+   }
+  }
+ },
+ "colab": {
+  "status": "offline",
+  "reason": "notebook closed",
+  "revive": "re-run setup cell"
+ },
+ "github": {
+  "repo": "nguyen05566/caro-ws-bot",
+  "committed_by": "github-mcp (ghp token)"
+ }
+}
