@@ -42,6 +42,32 @@ jobs:
             cp "$G/libgcc_s.so.1" "$G/$sub/"
           done
           printf 'RECTSTART 15,19\nINFO timeout_turn 2000\nINFO timeout_match 1800000\nINFO time_left 1800000\nINFO ponder 1\nBOARD\n7,9,1\n7,10,2\nDONE\n' > embryo_in.txt
+          echo '=== probe A: qemu + guest ld.so --version (no engine) ==='
+          "$EMU" "$G/ld-linux-aarch64.so.1" --version; echo "probeA_rc=$?"
+          echo '=== probe B: qemu -L + engine --version ==='
+          "$EMU" -L "$G" "$PWD/embryo-engine/pbrain-embryo" --version; echo "probeB_rc=$?"
+          echo '=== probe C: environment ==='
+          uname -a
+          "$EMU" --version | head -1
+          ls /proc/sys/fs/binfmt_misc/ 2>/dev/null || echo 'no binfmt_misc'
+          echo '=== probe D: engine PT_INTERP string ==='
+          python3 - <<'PY'
+          import struct
+          b = open('embryo-engine/pbrain-embryo','rb').read()
+          e_phoff = struct.unpack('<Q', b[32:40])[0]
+          e_phentsize = struct.unpack('<H', b[54:56])[0]
+          e_phnum = struct.unpack('<H', b[56:58])[0]
+          for i in range(e_phnum):
+              off = e_phoff + i*e_phentsize
+              p_type = struct.unpack('<I', b[off:off+4])[0]
+              if p_type == 3:  # PT_INTERP
+                  p_offset = struct.unpack('<Q', b[off+8:off+16])[0]
+                  p_filesz = struct.unpack('<Q', b[off+32:off+40])[0]
+                  print('PT_INTERP:', b[p_offset:p_offset+p_filesz].decode().rstrip('\x00'))
+              if p_type == 1:  # PT_LOAD note: print count only
+                  pass
+          print('phnum', e_phnum)
+          PY
           echo '=== try 1: qemu -L sysroot, exec engine directly ==='
           ( cat embryo_in.txt; sleep 10 ) | "$EMU" -L "$G" "$PWD/embryo-engine/pbrain-embryo" > embryo_out.txt 2> qemu_err1.txt || true
           echo "--- out:"; cat embryo_out.txt
