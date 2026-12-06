@@ -1,0 +1,62 @@
+name: apk-embryo-test
+on:
+  workflow_dispatch:
+  push:
+    branches: [apk-embryo-build]
+    paths:
+      - '.github/workflows/apk-embryo-test.yml'
+      - 'GameVH_AutoCaro_v2_embryo.apk'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout patched APK branch
+        uses: actions/checkout@v4
+        with:
+          ref: apk-embryo-build
+      - name: Verify APK structure and signature
+        run: |
+          set -e
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          echo "build-tools=$BT"
+          ls -lh GameVH_AutoCaro_v2_embryo.apk
+          $BT/apksigner verify GameVH_AutoCaro_v2_embryo.apk && echo SIGNATURE_OK
+          $BT/aapt2 dump badging GameVH_AutoCaro_v2_embryo.apk > badging.txt
+          grep "targetSdkVersion:'28'" badging.txt && echo TARGETSDK28_OK
+          grep "package: name='net.vh2017'" badging.txt && echo PACKAGE_OK
+      - name: Check embryo assets and dex classes
+        run: |
+          set -e
+          python3 - <<'PYEOF'
+          import zipfile
+          z = zipfile.ZipFile('GameVH_AutoCaro_v2_embryo.apk')
+          need = ['assets/embryo/qemu-x86_64','assets/embryo/pbrain-embryo.x86_64','assets/embryo/sysroot/lib64/ld-linux-x86-64.so.2','assets/embryo/sysroot/lib/x86_64-linux-gnu/libc.so.6','assets/embryo/sysroot/lib/x86_64-linux-gnu/libmvec.so.1','assets/embryo/sysroot/usr/lib/x86_64-linux-gnu/libc.so.6']
+          names = set(z.namelist())
+          missing = [n for n in need if n not in names]
+          print('MISSING_ASSETS', missing)
+          assert not missing
+          d = z.read('classes4.dex')
+          for token in [b'sendReady', b'SET_READY', b'EmbryoBridge', b'GomokuEngineJava', b'lastReadyAt']:
+              print(token, token in d)
+              assert token in d, token
+          print('DEX_CHECKS_OK')
+          PYEOF
+      - name: Embryo engine smoke test (BOARD move)
+        run: |
+          set -e
+          chmod +x embryo-engine/pbrain-embryo.x86_64
+          (printf 'RECTSTART 15,19
+INFO timeout_turn 2000
+INFO timeout_match 1800000
+INFO time_left 1800000
+INFO ponder 1
+BOARD
+7,9,1
+7,10,2
+DONE
+'; sleep 12) | timeout 25 ./embryo-engine/pbrain-embryo.x86_64 > embryo_out.txt 2>&1 || true
+          cat embryo_out.txt
+          grep -E '^[0-9]+,[0-9]+$' embryo_out.txt && echo EMBRYO_MOVE_OK
