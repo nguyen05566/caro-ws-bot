@@ -22,19 +22,31 @@ jobs:
       - name: Run aarch64 engine under qemu-user (same binary bundled into the APK)
         run: |
           set -e
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-user-static
+          sudo apt-get update
+          sudo apt-get install -y qemu-user-static || sudo apt-get install -y qemu-user
+          EMU="$(command -v qemu-aarch64-static || command -v qemu-aarch64)"
+          echo "emulator=$EMU"
           chmod +x embryo-engine/pbrain-embryo embryo-engine/glibc/*
           ( printf 'RECTSTART 15,19\nINFO timeout_turn 2000\nINFO timeout_match 1800000\nINFO time_left 1800000\nINFO ponder 1\nBOARD\n7,9,1\n7,10,2\nDONE\n'; sleep 10 ) | \
-            qemu-aarch64-static embryo-engine/glibc/ld-linux-aarch64.so.1 \
+            "$EMU" embryo-engine/glibc/ld-linux-aarch64.so.1 \
               --library-path embryo-engine/glibc embryo-engine/pbrain-embryo > embryo_out.txt 2>&1 || true
           cat embryo_out.txt
           grep -Eq '^[0-9]+,[0-9]+' embryo_out.txt && echo EMBRYO_AARCH64_MOVE_OK
-      - name: Check engine links against bundled glibc only
+      - name: Check engine ELF machine and linkage (pure python)
         run: |
           set -e
-          sudo apt-get install -y -qq binutils-aarch64-linux-gnu >/dev/null 2>&1 || true
-          aarch64-linux-gnu-readelf -d embryo-engine/pbrain-embryo | tee /dev/stderr | grep -q 'libc.so.6' && echo NEEDED_OK
+          python3 - <<'PY'
+          import struct
+          b = open('embryo-engine/pbrain-embryo','rb').read()
+          assert b[:4] == b'\x7fELF', 'not ELF'
+          ei_class, ei_data = b[4], b[5]
+          assert ei_class == 2 and ei_data == 1, 'must be 64-bit LE'
+          e_machine = struct.unpack('<H', b[18:20])[0]
+          assert e_machine == 183, 'must be aarch64 (183), got %d' % e_machine
+          dyn = b.find(b'libc.so.6\x00')
+          assert dyn != -1, 'engine must link libc.so.6'
+          print('ELF_AARCH64_OK e_machine=183 libc.so.6 present')
+          PY
 
   build-apk:
     name: Build + verify patched APK (no qemu on device)
