@@ -12,11 +12,15 @@ on:
 permissions:
   contents: read
 jobs:
-  rapfi-aarch64:
-    name: Build native aarch64 gomoku engine (Rapfi) + smoke test
+  build-apk:
+    name: Build native aarch64 engine (Rapfi) + assemble APK + full-wrapper smoke
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: apk-embryo-build
       - name: Install cross toolchain
         run: |
           set -e
@@ -27,7 +31,6 @@ jobs:
           set -e
           git clone --depth 1 https://github.com/dhbloo/rapfi rapfi
           cd rapfi/Rapfi
-          grep -rn "march=native" --include=CMakeLists.txt --include=*.cmake . || true
           find . -name CMakeLists.txt -exec sed -i 's/-march=native/-march=armv8-a/g' {} +
           mkdir build && cd build
           export CC=aarch64-linux-gnu-gcc
@@ -40,147 +43,75 @@ jobs:
           BIN="$(find . -maxdepth 2 -type f -executable | head -1)"
           echo "built: $BIN"
           file "$BIN"
-          cp "$BIN" "$GITHUB_WORKSPACE/pbrain-rapfi-aarch64"
-      - name: Register aarch64 binfmt handler
-        uses: docker/setup-qemu-action@v3
-      - name: Register aarch64 binfmt and smoke test Rapfi
-        run: |
-          set -e
-          sudo mkdir -p /lib/aarch64-linux-gnu
-          sudo cp /usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1 /lib/ 2>/dev/null || sudo cp /usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1 /lib/ld-linux-aarch64.so.1
-          sudo cp /usr/aarch64-linux-gnu/lib/* /lib/aarch64-linux-gnu/ 2>/dev/null || true
-          ls -la /lib/ld-linux-aarch64.so.1 /lib/aarch64-linux-gnu/ | head
-          BIN=pbrain-rapfi-aarch64
-          chmod +x "$BIN"
-          ( printf 'ABOUT\n'; sleep 3 ) | ./"$BIN" > about.txt 2>&1 || true
-          echo "--- ABOUT:"; cat about.txt
-          ( printf 'RECTSTART 15,19\nINFO timeout_turn 500\nBOARD\n7,9,1\n7,10,2\nDONE\n'; sleep 12 ) | ./"$BIN" > move.txt 2>&1 || true
-          echo "--- move:"; cat move.txt
-          grep -Eq '^[0-9]+,[0-9]+' move.txt && echo RAPFI_AARCH64_MOVE_OK
-      - name: Upload engine artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: pbrain-rapfi-aarch64
-          path: pbrain-rapfi-aarch64
-          if-no-files-found: error
-
-  engine-aarch64-smoke:
-    name: Embryo aarch64 engine smoke test (qemu-user)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Register aarch64 binfmt handler
-        uses: docker/setup-qemu-action@v3
-      - name: Install guest glibc at canonical paths
-        run: |
-          set -e
-          sudo mkdir -p /lib/aarch64-linux-gnu
-          sudo cp embryo-engine/glibc/ld-linux-aarch64.so.1 /lib/ld-linux-aarch64.so.1
-          sudo cp embryo-engine/glibc/libc.so.6      /lib/aarch64-linux-gnu/libc.so.6
-          sudo cp embryo-engine/glibc/libm.so.6      /lib/aarch64-linux-gnu/libm.so.6
-          sudo cp embryo-engine/glibc/libgcc_s.so.1  /lib/aarch64-linux-gnu/libgcc_s.so.1
-          ls -la /lib/ld-linux-aarch64.so.1 /lib/aarch64-linux-gnu/
-      - name: Run aarch64 engine via binfmt (same binary bundled into the APK)
-        run: |
-          set -e
-          ls /proc/sys/fs/binfmt_misc/ | grep -i aarch || echo 'NO_AARCH64_BINFMT'
-          chmod +x embryo-engine/pbrain-embryo
-          echo '=== liveness: ABOUT ==='
-          rc=0
-          printf 'ABOUT\n' | ./embryo-engine/pbrain-embryo > about_out.txt 2>&1 || rc=$?
-          echo "about_rc=$rc"
-          cat about_out.txt
-          echo '=== move test: BOARD, fast turn ==='
-          printf 'RECTSTART 15,19\nINFO timeout_turn 300\nINFO timeout_match 1800000\nINFO time_left 1800000\nINFO ponder 0\nBOARD\n7,9,1\n7,10,2\nDONE\n' > embryo_in.txt
-          rc=0
-          ( cat embryo_in.txt; sleep 25 ) | timeout 30 ./embryo-engine/pbrain-embryo > embryo_out.txt 2>&1 || rc=$?
-          echo "move_rc=$rc"
-          echo "--- engine output:"
-          cat embryo_out.txt
-          grep -Eq '^[0-9]+,[0-9]+' embryo_out.txt && echo EMBRYO_AARCH64_MOVE_OK
-          if ! grep -Eq '^[0-9]+,[0-9]+' embryo_out.txt; then
-            echo '=== fallback: explicit qemu-aarch64, no binfmt ==='
-            rc=0
-            ( cat embryo_in.txt; sleep 25 ) | timeout 30 qemu-aarch64 ./embryo-engine/pbrain-embryo > embryo_out2.txt 2>&1 || rc=$?
-            echo "qemu_move_rc=$rc"
-            cat embryo_out2.txt
-            grep -Eq '^[0-9]+,[0-9]+' embryo_out2.txt && echo EMBRYO_AARCH64_MOVE_OK_QEMU
-          fi
-      - name: Check engine ELF machine and linkage (pure python)
-        run: |
-          set -e
           python3 - <<'PY'
           import struct
-          b = open('embryo-engine/pbrain-embryo','rb').read()
-          assert b[:4] == b'\x7fELF', 'not ELF'
-          ei_class, ei_data = b[4], b[5]
-          assert ei_class == 2 and ei_data == 1, 'must be 64-bit LE'
-          e_machine = struct.unpack('<H', b[18:20])[0]
-          assert e_machine == 183, 'must be aarch64 (183), got %d' % e_machine
-          dyn = b.find(b'libc.so.6\x00')
-          assert dyn != -1, 'engine must link libc.so.6'
-          print('ELF_AARCH64_OK e_machine=183 libc.so.6 present')
+          b = open('pbrain-rapfi','rb').read()
+          assert b[:4] == b'\x7fELF' and struct.unpack('<H', b[18:20])[0] == 183, 'must be aarch64 ELF'
+          print('RAPFI_AARCH64_ELF_OK', len(b), 'bytes')
           PY
-
-  build-apk:
-    name: Build + verify patched APK (no qemu on device)
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    needs: engine-aarch64-smoke
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: apk-embryo-build
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
+          cp "$BIN" "$GITHUB_WORKSPACE/pbrain-rapfi-aarch64"
       - name: Build patched APK from v2 base
         run: |
           set -e
           curl -sfL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
           java -jar apktool.jar --version
-          sh build_embryo_apk.sh GameVH_AutoCaro_v2.apk GameVH_AutoCaro_v3_embryo_arm64_ci.apk
-      - name: Verify APK structure, signature and aarch64 payload
+          ENGINE_BIN="$GITHUB_WORKSPACE/pbrain-rapfi-aarch64" \
+          EXTRA_LIB=/usr/aarch64-linux-gnu/lib/libstdc++.so.6 \
+            sh build_embryo_apk.sh GameVH_AutoCaro_v2.apk GameVH_AutoCaro_v4_rapfi_arm64.apk
+      - name: Full-wrapper smoke test (same code path as the app)
+        run: |
+          set -e
+          W="$(mktemp -d)"
+          unzip -q -o GameVH_AutoCaro_v4_rapfi_arm64.apk 'assets/embryo/*' -d "$W"
+          chmod -R u+w "$W"
+          echo '=== ABOUT through wrapper ==='
+          rc=0
+          ( printf 'ABOUT\n'; sleep 3 ) | sh "$W/assets/embryo/qemu-x86_64" -L "$W/assets/embryo/sysroot" > about.txt 2>&1 || rc=$?
+          echo "about_rc=$rc"; cat about.txt
+          grep -q 'name="Rapfi"' about.txt && echo RAPFI_ABOUT_OK
+          echo '=== move through wrapper (RECTSTART rewritten to START 19) ==='
+          rc=0
+          ( printf 'RECTSTART 15,19\nINFO timeout_turn 500\nINFO timeout_match 1800000\nINFO time_left 1800000\nINFO ponder 0\nBOARD\n7,9,1\n7,10,2\nDONE\n'; sleep 12 ) | \
+            sh "$W/assets/embryo/qemu-x86_64" -L "$W/assets/embryo/sysroot" > move.txt 2>&1 || rc=$?
+          echo "move_rc=$rc"; cat move.txt
+          grep -Eq '^[0-9]+,[0-9]+' move.txt && echo RAPFI_AARCH64_MOVE_OK
+      - name: Verify APK structure and signature
         run: |
           set -e
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           echo "build-tools=$BT"
-          ls -lh GameVH_AutoCaro_v3_embryo_arm64_ci.apk
-          "$BT/apksigner" verify GameVH_AutoCaro_v3_embryo_arm64_ci.apk && echo SIGNATURE_OK
-          "$BT/aapt2" dump badging GameVH_AutoCaro_v3_embryo_arm64_ci.apk > badging.txt
+          ls -lh GameVH_AutoCaro_v4_rapfi_arm64.apk
+          "$BT/apksigner" verify GameVH_AutoCaro_v4_rapfi_arm64.apk && echo SIGNATURE_OK
+          "$BT/aapt2" dump badging GameVH_AutoCaro_v4_rapfi_arm64.apk > badging.txt
           grep "package: name='net.vh2017'" badging.txt && echo PACKAGE_OK
           grep "targetSdkVersion:'28'" badging.txt && echo TARGETSDK28_OK
           python3 - <<'PY'
-          import zipfile
-          z = zipfile.ZipFile('GameVH_AutoCaro_v3_embryo_arm64_ci.apk')
+          import zipfile, struct
+          z = zipfile.ZipFile('GameVH_AutoCaro_v4_rapfi_arm64.apk')
           names = set(z.namelist())
           need = [
               'assets/embryo/qemu-x86_64',
               'assets/embryo/pbrain-embryo.x86_64',
               'assets/embryo/sysroot/lib64/ld-linux-x86-64.so.2',
               'assets/embryo/sysroot/lib/x86_64-linux-gnu/libc.so.6',
+              'assets/embryo/sysroot/lib/x86_64-linux-gnu/libstdc++.so.6',
               'assets/embryo/sysroot/usr/lib/x86_64-linux-gnu/libc.so.6',
           ]
           missing = [n for n in need if n not in names]
           assert not missing, missing
           eng = z.read('assets/embryo/pbrain-embryo.x86_64')
-          assert eng[:4] == b'\x7fELF', 'engine must be ELF'
-          assert eng[18:20] == b'\xb7\x00', 'engine must be aarch64 (e_machine=183), got %r' % eng[18:20]
+          assert eng[:4] == b'\x7fELF'
+          assert struct.unpack('<H', eng[18:20])[0] == 183, 'engine must be aarch64'
           wrapper = z.read('assets/embryo/qemu-x86_64').decode()
-          assert 'ld-linux' in wrapper and '--library-path' in wrapper, 'wrapper must exec glibc loader'
+          assert 'ld-linux' in wrapper and '--library-path' in wrapper and 'RECTSTART' in wrapper
+          d = z.read('classes4.dex')
           for token in [b'sendReady', b'SET_READY', b'EmbryoBridge', b'GomokuEngineJava', b'lastReadyAt']:
-              d = z.read('classes4.dex')
               assert token in d, token
           print('ASSET_AND_DEX_CHECKS_OK')
           PY
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GameVH-AutoCaro-v3-embryo-arm64
-          path: GameVH_AutoCaro_v3_embryo_arm64_ci.apk
+          name: GameVH-AutoCaro-v4-rapfi-arm64
+          path: GameVH_AutoCaro_v4_rapfi_arm64.apk
           if-no-files-found: error
