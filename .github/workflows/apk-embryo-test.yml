@@ -34,6 +34,7 @@ jobs:
           export CXX=aarch64-linux-gnu-g++
           cmake .. -DCMAKE_BUILD_TYPE=Release \
                    -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+                   -DUSE_NEON=ON \
                    -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY
           make -j2
           BIN="$(find . -maxdepth 2 -type f -executable | head -1)"
