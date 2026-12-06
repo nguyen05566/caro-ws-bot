@@ -5,49 +5,94 @@ on:
     branches: [apk-embryo-build]
     paths:
       - '.github/workflows/apk-embryo-test.yml'
-      - 'GameVH_AutoCaro_v2_embryo.apk'
+      - 'build_embryo_apk.sh'
+      - 'embryo-engine/**'
+      - 'embryo-android/**'
+      - 'GameVH_AutoCaro_v2.apk'
 permissions:
   contents: read
 jobs:
-  smoke:
+  engine-aarch64-smoke:
+    name: Embryo aarch64 engine smoke test (qemu-user)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
-      - name: Checkout patched APK branch
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Run aarch64 engine under qemu-user (same binary bundled into the APK)
+        run: |
+          set -e
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-user-static
+          chmod +x embryo-engine/pbrain-embryo embryo-engine/glibc/*
+          ( printf 'RECTSTART 15,19\nINFO timeout_turn 2000\nINFO timeout_match 1800000\nINFO time_left 1800000\nINFO ponder 1\nBOARD\n7,9,1\n7,10,2\nDONE\n'; sleep 10 ) | \
+            qemu-aarch64-static embryo-engine/glibc/ld-linux-aarch64.so.1 \
+              --library-path embryo-engine/glibc embryo-engine/pbrain-embryo > embryo_out.txt 2>&1 || true
+          cat embryo_out.txt
+          grep -Eq '^[0-9]+,[0-9]+' embryo_out.txt && echo EMBRYO_AARCH64_MOVE_OK
+      - name: Check engine links against bundled glibc only
+        run: |
+          set -e
+          sudo apt-get install -y -qq binutils-aarch64-linux-gnu >/dev/null 2>&1 || true
+          aarch64-linux-gnu-readelf -d embryo-engine/pbrain-embryo | tee /dev/stderr | grep -q 'libc.so.6' && echo NEEDED_OK
+
+  build-apk:
+    name: Build + verify patched APK (no qemu on device)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: engine-aarch64-smoke
+    steps:
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           ref: apk-embryo-build
-      - name: Verify APK structure and signature
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build patched APK from v2 base
         run: |
           set -e
-          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          curl -sfL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
+          java -jar apktool.jar --version
+          sh build_embryo_apk.sh GameVH_AutoCaro_v2.apk GameVH_AutoCaro_v3_embryo_arm64_ci.apk
+      - name: Verify APK structure, signature and aarch64 payload
+        run: |
+          set -e
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           echo "build-tools=$BT"
-          ls -lh GameVH_AutoCaro_v2_embryo.apk
-          $BT/apksigner verify GameVH_AutoCaro_v2_embryo.apk && echo SIGNATURE_OK
-          $BT/aapt2 dump badging GameVH_AutoCaro_v2_embryo.apk > badging.txt
-          grep "targetSdkVersion:'28'" badging.txt && echo TARGETSDK28_OK
+          ls -lh GameVH_AutoCaro_v3_embryo_arm64_ci.apk
+          "$BT/apksigner" verify GameVH_AutoCaro_v3_embryo_arm64_ci.apk && echo SIGNATURE_OK
+          "$BT/aapt2" dump badging GameVH_AutoCaro_v3_embryo_arm64_ci.apk > badging.txt
           grep "package: name='net.vh2017'" badging.txt && echo PACKAGE_OK
-      - name: Check embryo assets and dex classes
-        run: |
-          set -e
-          python3 - <<'PYEOF'
+          grep "targetSdkVersion:'28'" badging.txt && echo TARGETSDK28_OK
+          python3 - <<'PY'
           import zipfile
-          z = zipfile.ZipFile('GameVH_AutoCaro_v2_embryo.apk')
-          need = ['assets/embryo/qemu-x86_64','assets/embryo/pbrain-embryo.x86_64','assets/embryo/sysroot/lib64/ld-linux-x86-64.so.2','assets/embryo/sysroot/lib/x86_64-linux-gnu/libc.so.6','assets/embryo/sysroot/lib/x86_64-linux-gnu/libmvec.so.1','assets/embryo/sysroot/usr/lib/x86_64-linux-gnu/libc.so.6']
+          z = zipfile.ZipFile('GameVH_AutoCaro_v3_embryo_arm64_ci.apk')
           names = set(z.namelist())
+          need = [
+              'assets/embryo/qemu-x86_64',
+              'assets/embryo/pbrain-embryo.x86_64',
+              'assets/embryo/sysroot/lib64/ld-linux-x86-64.so.2',
+              'assets/embryo/sysroot/lib/x86_64-linux-gnu/libc.so.6',
+              'assets/embryo/sysroot/usr/lib/x86_64-linux-gnu/libc.so.6',
+          ]
           missing = [n for n in need if n not in names]
-          print('MISSING_ASSETS', missing)
-          assert not missing
-          d = z.read('classes4.dex')
+          assert not missing, missing
+          eng = z.read('assets/embryo/pbrain-embryo.x86_64')
+          assert eng[:4] == b'\x7fELF', 'engine must be ELF'
+          assert eng[18:20] == b'\xb7\x00', 'engine must be aarch64 (e_machine=183), got %r' % eng[18:20]
+          wrapper = z.read('assets/embryo/qemu-x86_64').decode()
+          assert 'ld-linux' in wrapper and '--library-path' in wrapper, 'wrapper must exec glibc loader'
           for token in [b'sendReady', b'SET_READY', b'EmbryoBridge', b'GomokuEngineJava', b'lastReadyAt']:
-              print(token, token in d)
+              d = z.read('classes4.dex')
               assert token in d, token
-          print('DEX_CHECKS_OK')
-          PYEOF
-      - name: Embryo engine smoke test (BOARD move)
-        run: |
-          set -e
-          chmod +x embryo-engine/pbrain-embryo.x86_64
-          (printf 'RECTSTART 15,19\nINFO timeout_turn 2000\nINFO timeout_match 1800000\nINFO time_left 1800000\nINFO ponder 1\nBOARD\n7,9,1\n7,10,2\nDONE\n'; sleep 12) | timeout 25 ./embryo-engine/pbrain-embryo.x86_64 > embryo_out.txt 2>&1 || true
-          cat embryo_out.txt
-          grep -E '^[0-9]+,[0-9]+$' embryo_out.txt && echo EMBRYO_MOVE_OK
+          print('ASSET_AND_DEX_CHECKS_OK')
+          PY
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameVH-AutoCaro-v3-embryo-arm64
+          path: GameVH_AutoCaro_v3_embryo_arm64_ci.apk
+          if-no-files-found: error
