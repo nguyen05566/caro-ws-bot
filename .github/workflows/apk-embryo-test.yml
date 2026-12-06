@@ -33,6 +33,14 @@ jobs:
             head -c 8 "$f" | od -An -tx1
           done
           G="$PWD/embryo-engine/glibc"
+          echo '=== build qemu -L sysroot layout (interp + lib fallback paths) ==='
+          for sub in lib lib/aarch64-linux-gnu usr/lib usr/lib/aarch64-linux-gnu; do mkdir -p "$G/$sub"; done
+          for sub in lib lib/aarch64-linux-gnu usr/lib usr/lib/aarch64-linux-gnu; do
+            cp "$G/ld-linux-aarch64.so.1" "$G/$sub/"
+            cp "$G/libc.so.6" "$G/$sub/"
+            cp "$G/libm.so.6" "$G/$sub/"
+            cp "$G/libgcc_s.so.1" "$G/$sub/"
+          done
           printf 'RECTSTART 15,19\nINFO timeout_turn 2000\nINFO timeout_match 1800000\nINFO time_left 1800000\nINFO ponder 1\nBOARD\n7,9,1\n7,10,2\nDONE\n' > embryo_in.txt
           echo '=== try 1: qemu -L sysroot, exec engine directly ==='
           ( cat embryo_in.txt; sleep 10 ) | "$EMU" -L "$G" "$PWD/embryo-engine/pbrain-embryo" > embryo_out.txt 2> qemu_err1.txt || true
