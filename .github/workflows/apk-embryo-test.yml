@@ -36,8 +36,10 @@ jobs:
           ls /proc/sys/fs/binfmt_misc/ | grep -i aarch || echo 'NO_AARCH64_BINFMT'
           chmod +x embryo-engine/pbrain-embryo
           echo '=== liveness: ABOUT ==='
-          printf 'ABOUT\n' | ./embryo-engine/pbrain-embryo > about_out.txt 2>&1; rc=$?
-          echo "about_rc=$rc"; cat about_out.txt
+          rc=0
+          printf 'ABOUT\n' | ./embryo-engine/pbrain-embryo > about_out.txt 2>&1 || rc=$?
+          echo "about_rc=$rc"
+          cat about_out.txt
           echo '=== move test: BOARD, fast turn ==='
           printf 'RECTSTART 15,19\nINFO timeout_turn 300\nINFO timeout_match 1800000\nINFO time_left 1800000\nINFO ponder 0\nBOARD\n7,9,1\n7,10,2\nDONE\n' > embryo_in.txt
           rc=0
