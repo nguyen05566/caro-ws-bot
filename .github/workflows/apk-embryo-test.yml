@@ -25,7 +25,7 @@ jobs:
       - name: Clone and cross-build Rapfi for aarch64
         run: |
           set -e
-          git clone --depth 1 https://github.com/hzyhhzy/Rapfi rapfi
+          git clone --depth 1 https://github.com/dhbloo/rapfi rapfi
           cd rapfi
           grep -rn "march=native" --include=CMakeLists.txt --include=*.cmake . || true
           find . -name CMakeLists.txt -exec sed -i 's/-march=native/-march=armv8-a/g' {} +
