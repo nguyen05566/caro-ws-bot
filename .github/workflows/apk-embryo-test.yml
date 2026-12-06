@@ -56,6 +56,7 @@ jobs:
           curl -sfL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
           java -jar apktool.jar --version
           ENGINE_BIN="$GITHUB_WORKSPACE/pbrain-rapfi-aarch64" \
+          GLIBC_DIR=/usr/aarch64-linux-gnu/lib \
           EXTRA_LIB=/usr/aarch64-linux-gnu/lib/libstdc++.so.6 \
             sh build_embryo_apk.sh GameVH_AutoCaro_v2_embryo.apk GameVH_AutoCaro_v4_rapfi_arm64.apk
       - name: Register aarch64 binfmt handler (for the CI smoke run only; the phone executes natively)

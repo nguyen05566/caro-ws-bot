@@ -27,6 +27,7 @@ SRC="${1:-GameVH_AutoCaro_v2.apk}"
 OUT="${2:-GameVH_AutoCaro_v4_rapfi_arm64.apk}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ENGINE_BIN="${ENGINE_BIN:-$HERE/embryo-engine/pbrain-embryo}"
+GLIBC_DIR="${GLIBC_DIR:-$HERE/embryo-engine/glibc}"
 EXTRA_LIB="${EXTRA_LIB:-}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -40,10 +41,10 @@ mkdir -p "$E/sysroot/lib64" "$E/sysroot/lib/x86_64-linux-gnu" "$E/sysroot/usr/li
 cp "$ENGINE_BIN" "$E/pbrain-embryo.x86_64"
 cp "$HERE/embryo-android/embryo-wrapper.sh" "$E/qemu-x86_64"
 for d in sysroot/lib64 sysroot/lib/x86_64-linux-gnu sysroot/usr/lib/x86_64-linux-gnu; do
-  cp "$HERE/embryo-engine/glibc/ld-linux-aarch64.so.1" "$E/$d/ld-linux-x86-64.so.2"
-  cp "$HERE/embryo-engine/glibc/libc.so.6"             "$E/$d/libc.so.6"
-  cp "$HERE/embryo-engine/glibc/libm.so.6"             "$E/$d/libm.so.6"
-  cp "$HERE/embryo-engine/glibc/libgcc_s.so.1"         "$E/$d/libgcc_s.so.1"
+  cp "$GLIBC_DIR/ld-linux-aarch64.so.1" "$E/$d/ld-linux-x86-64.so.2"
+  cp "$GLIBC_DIR/libc.so.6"             "$E/$d/libc.so.6"
+  cp "$GLIBC_DIR/libm.so.6"             "$E/$d/libm.so.6"
+  cp "$GLIBC_DIR/libgcc_s.so.1"         "$E/$d/libgcc_s.so.1"
   if [ -n "$EXTRA_LIB" ]; then
     cp "$EXTRA_LIB" "$E/$d/libstdc++.so.6"
   fi
