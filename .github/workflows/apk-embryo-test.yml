@@ -58,6 +58,8 @@ jobs:
           ENGINE_BIN="$GITHUB_WORKSPACE/pbrain-rapfi-aarch64" \
           EXTRA_LIB=/usr/aarch64-linux-gnu/lib/libstdc++.so.6 \
             sh build_embryo_apk.sh GameVH_AutoCaro_v2_embryo.apk GameVH_AutoCaro_v4_rapfi_arm64.apk
+      - name: Register aarch64 binfmt handler (for the CI smoke run only; the phone executes natively)
+        uses: docker/setup-qemu-action@v3
       - name: Full-wrapper smoke test (same code path as the app)
         run: |
           set -e
