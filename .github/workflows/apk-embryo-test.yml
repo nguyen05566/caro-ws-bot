@@ -8,7 +8,7 @@ on:
       - 'build_embryo_apk.sh'
       - 'embryo-engine/**'
       - 'embryo-android/**'
-      - 'GameVH_AutoCaro_v2.apk'
+      - 'GameVH_AutoCaro_v2_embryo.apk'
 permissions:
   contents: read
 jobs:
@@ -57,7 +57,7 @@ jobs:
           java -jar apktool.jar --version
           ENGINE_BIN="$GITHUB_WORKSPACE/pbrain-rapfi-aarch64" \
           EXTRA_LIB=/usr/aarch64-linux-gnu/lib/libstdc++.so.6 \
-            sh build_embryo_apk.sh GameVH_AutoCaro_v2.apk GameVH_AutoCaro_v4_rapfi_arm64.apk
+            sh build_embryo_apk.sh GameVH_AutoCaro_v2_embryo.apk GameVH_AutoCaro_v4_rapfi_arm64.apk
       - name: Full-wrapper smoke test (same code path as the app)
         run: |
           set -e

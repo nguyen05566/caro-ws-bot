@@ -36,6 +36,7 @@ java -jar "$HERE/apktool.jar" d -f --no-res -o "$WORK/apk" "$SRC" >/dev/null
 
 E="$WORK/apk/assets/embryo"
 echo "[2/4] swap embryo assets to native aarch64 engine"
+mkdir -p "$E/sysroot/lib64" "$E/sysroot/lib/x86_64-linux-gnu" "$E/sysroot/usr/lib/x86_64-linux-gnu"
 cp "$ENGINE_BIN" "$E/pbrain-embryo.x86_64"
 cp "$HERE/embryo-android/embryo-wrapper.sh" "$E/qemu-x86_64"
 for d in sysroot/lib64 sysroot/lib/x86_64-linux-gnu sysroot/usr/lib/x86_64-linux-gnu; do
