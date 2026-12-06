@@ -27,11 +27,26 @@ jobs:
           EMU="$(command -v qemu-aarch64-static || command -v qemu-aarch64)"
           echo "emulator=$EMU"
           chmod +x embryo-engine/pbrain-embryo embryo-engine/glibc/*
-          ( printf 'RECTSTART 15,19\nINFO timeout_turn 2000\nINFO timeout_match 1800000\nINFO time_left 1800000\nINFO ponder 1\nBOARD\n7,9,1\n7,10,2\nDONE\n'; sleep 10 ) | \
-            "$EMU" embryo-engine/glibc/ld-linux-aarch64.so.1 \
-              --library-path embryo-engine/glibc embryo-engine/pbrain-embryo > embryo_out.txt 2>&1 || true
-          cat embryo_out.txt
-          grep -Eq '^[0-9]+,[0-9]+' embryo_out.txt && echo EMBRYO_AARCH64_MOVE_OK
+          echo '=== committed file integrity ==='
+          for f in embryo-engine/pbrain-embryo embryo-engine/glibc/ld-linux-aarch64.so.1 embryo-engine/glibc/libc.so.6; do
+            echo "-- $f ($(wc -c < "$f") bytes)"
+            head -c 8 "$f" | od -An -tx1
+          done
+          G="$PWD/embryo-engine/glibc"
+          printf 'RECTSTART 15,19\nINFO timeout_turn 2000\nINFO timeout_match 1800000\nINFO time_left 1800000\nINFO ponder 1\nBOARD\n7,9,1\n7,10,2\nDONE\n' > embryo_in.txt
+          echo '=== try 1: qemu -L sysroot, exec engine directly ==='
+          ( cat embryo_in.txt; sleep 10 ) | "$EMU" -L "$G" "$PWD/embryo-engine/pbrain-embryo" > embryo_out.txt 2> qemu_err1.txt || true
+          echo "--- out:"; cat embryo_out.txt
+          echo "--- err:"; cat qemu_err1.txt
+          if ! grep -Eq '^[0-9]+,[0-9]+' embryo_out.txt; then
+            echo '=== try 2: exec bundled loader directly with --library-path ==='
+            ( cat embryo_in.txt; sleep 10 ) | "$EMU" "$G/ld-linux-aarch64.so.1" --library-path "$G" "$PWD/embryo-engine/pbrain-embryo" > embryo_out2.txt 2> qemu_err2.txt || true
+            echo "--- out:"; cat embryo_out2.txt
+            echo "--- err:"; cat qemu_err2.txt
+            cat embryo_out2.txt embryo_out.txt > combined.txt || true
+            grep -Eq '^[0-9]+,[0-9]+' combined.txt
+          fi
+          echo EMBRYO_AARCH64_MOVE_OK
       - name: Check engine ELF machine and linkage (pure python)
         run: |
           set -e
