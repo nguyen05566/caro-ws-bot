@@ -12,6 +12,57 @@ on:
 permissions:
   contents: read
 jobs:
+  rapfi-aarch64:
+    name: Build native aarch64 gomoku engine (Rapfi) + smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install cross toolchain
+        run: |
+          set -e
+          sudo apt-get update
+          sudo apt-get install -y g++-aarch64-linux-gnu cmake
+      - name: Clone and cross-build Rapfi for aarch64
+        run: |
+          set -e
+          git clone --depth 1 https://github.com/hzyhhzy/Rapfi rapfi
+          cd rapfi
+          grep -rn "march=native" --include=CMakeLists.txt --include=*.cmake . || true
+          find . -name CMakeLists.txt -exec sed -i 's/-march=native/-march=armv8-a/g' {} +
+          mkdir build && cd build
+          export CC=aarch64-linux-gnu-gcc
+          export CXX=aarch64-linux-gnu-g++
+          cmake .. -DCMAKE_BUILD_TYPE=Release \
+                   -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+                   -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY
+          make -j2
+          BIN="$(find . -maxdepth 2 -type f -executable | head -1)"
+          echo "built: $BIN"
+          file "$BIN"
+          cp "$BIN" "$GITHUB_WORKSPACE/pbrain-rapfi-aarch64"
+      - name: Register aarch64 binfmt handler
+        uses: docker/setup-qemu-action@v3
+      - name: Register aarch64 binfmt and smoke test Rapfi
+        run: |
+          set -e
+          sudo mkdir -p /lib/aarch64-linux-gnu
+          sudo cp /usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1 /lib/ 2>/dev/null || sudo cp /usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1 /lib/ld-linux-aarch64.so.1
+          sudo cp /usr/aarch64-linux-gnu/lib/* /lib/aarch64-linux-gnu/ 2>/dev/null || true
+          ls -la /lib/ld-linux-aarch64.so.1 /lib/aarch64-linux-gnu/ | head
+          BIN=pbrain-rapfi-aarch64
+          chmod +x "$BIN"
+          ( printf 'ABOUT\n'; sleep 3 ) | ./"$BIN" > about.txt 2>&1 || true
+          echo "--- ABOUT:"; cat about.txt
+          ( printf 'RECTSTART 15,19\nINFO timeout_turn 500\nBOARD\n7,9,1\n7,10,2\nDONE\n'; sleep 12 ) | ./"$BIN" > move.txt 2>&1 || true
+          echo "--- move:"; cat move.txt
+          grep -Eq '^[0-9]+,[0-9]+' move.txt && echo RAPFI_AARCH64_MOVE_OK
+      - name: Upload engine artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pbrain-rapfi-aarch64
+          path: pbrain-rapfi-aarch64
+          if-no-files-found: error
+
   engine-aarch64-smoke:
     name: Embryo aarch64 engine smoke test (qemu-user)
     runs-on: ubuntu-latest
