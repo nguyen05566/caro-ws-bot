@@ -21,6 +21,7 @@ file(GLOB RAPFI_SOURCES CONFIGURE_DEPENDS
 )
 # protocol/tuning modules are not needed in the library
 list(FILTER RAPFI_SOURCES EXCLUDE REGEX ".*/main\\.cpp$")
+list(FILTER RAPFI_SOURCES EXCLUDE REGEX ".*/eval/onnxevaluator\\.cpp$")
 list(FILTER RAPFI_SOURCES EXCLUDE REGEX ".*/command/(database|dataprep|opengen|selfplay|tuning)\\.cpp$")
 list(FILTER RAPFI_SOURCES EXCLUDE REGEX ".*/database/(dbclient|dbconfig)\\.cpp$")
 list(FILTER RAPFI_SOURCES EXCLUDE REGEX ".*/command/gomocup\\.cpp$")
@@ -38,6 +39,7 @@ target_include_directories(gomoku PRIVATE
     "${RAPFI}/external/cpptoml/include"
     "${RAPFI}/external/cxxopts/include"
     "${RAPFI}/external/lz4/include"
+    "${RAPFI}/external/simde"
     "${RAPFI}/external/thread-pool/include"
 )
 
