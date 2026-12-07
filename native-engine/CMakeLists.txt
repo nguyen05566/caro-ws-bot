@@ -39,7 +39,7 @@ target_include_directories(gomoku PRIVATE
     "${RAPFI}/external/cpptoml/include"
     "${RAPFI}/external/cxxopts/include"
     "${RAPFI}/external/lz4/include"
-    "${RAPFI}/external/simde"
+    "${RAPFI}/external/simde/include"
     "${RAPFI}/external/thread-pool/include"
 )
 
