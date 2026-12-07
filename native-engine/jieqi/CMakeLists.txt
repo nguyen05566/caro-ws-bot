@@ -21,6 +21,7 @@ add_library(jieqi SHARED
 target_include_directories(jieqi PRIVATE "${SRC}")
 
 target_compile_definitions(jieqi PRIVATE
+    IS_64BIT
     USE_NEON
     NO_PREFETCH
     NOMINMAX
@@ -41,5 +42,5 @@ add_executable(jieqi-test
     "${SRC}/main.cpp"
 )
 target_include_directories(jieqi-test PRIVATE "${SRC}")
-target_compile_definitions(jieqi-test PRIVATE USE_NEON NO_PREFETCH NOMINMAX)
+target_compile_definitions(jieqi-test PRIVATE IS_64BIT USE_NEON NO_PREFETCH NOMINMAX)
 target_compile_options(jieqi-test PRIVATE -O3)
