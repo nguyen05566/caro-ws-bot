@@ -21,6 +21,7 @@
 #include "search/searchengine.h"
 #include "search/searchcommon.h"
 #include "search/searcher.h"
+#include "search/searchthread.h"
 #include "command/command.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "RapfiJNI", __VA_ARGS__)
