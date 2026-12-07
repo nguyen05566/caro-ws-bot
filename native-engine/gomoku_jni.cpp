@@ -17,8 +17,10 @@
 #include <string>
 
 #include "game/board.h"
+#include "config.h"
 #include "search/searchengine.h"
 #include "search/searchcommon.h"
+#include "search/searcher.h"
 #include "command/command.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "RapfiJNI", __VA_ARGS__)
@@ -74,8 +76,7 @@ Java_com_autobot_NativeEngine_nativeInit(JNIEnv *env, jclass, jint engineSize, j
 {
     std::lock_guard<std::mutex> lock(g_mutex);
     const char *path = env->GetStringUTFChars(modelPath, nullptr);
-    bool ok = Command::loadModelFromFile(std::filesystem::path(path));
-    env->ReleaseStringUTFChars(modelPath, path);
+    bool ok = Command::loadModelFromFile(std::filesystem::path(path));    env->ReleaseStringUTFChars(modelPath, path);
     if (!ok) {
         LOGI("loadModelFromFile failed");
         return -1;
