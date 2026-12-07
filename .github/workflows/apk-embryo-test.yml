@@ -14,6 +14,57 @@ permissions:
   contents: read
 jobs:
 
+  build-native-jieqi:
+    name: Build libjieqi.so (PikaJieQi dark xiangqi, NDK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install toolchains
+        run: |
+          set -e
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build g++-aarch64-linux-gnu
+          curl -sfL -o ndk.zip https://dl.google.com/android/repository/android-ndk-r27c-linux.zip
+          unzip -q ndk.zip
+      - name: Build libjieqi.so (NDK) + jieqi-test (cross g++)
+        run: |
+          set -e
+          NDK="$PWD/android-ndk-r27c"
+          cd native-engine/jieqi
+          cmake -B build-ndk -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
+            -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release
+          ninja -C build-ndk libjieqi.so
+          ls -lh build-ndk/libjieqi.so
+          file build-ndk/libjieqi.so
+          cmake -B build-smoke -G Ninja \
+            -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ \
+            -DCMAKE_BUILD_TYPE=Release
+          ninja -C build-smoke jieqi-test
+          ls -lh build-smoke/jieqi-test
+      - name: Register aarch64 binfmt + smoke test UCI
+        run: |
+          set -e
+          sudo mkdir -p /lib/aarch64-linux-gnu
+          sudo cp /usr/aarch64-linux-gnu/lib/ld-linux-aarch64.so.1 /lib/
+          sudo cp /usr/aarch64-linux-gnu/lib/{libc.so.6,libm.so.6,libgcc_s.so.1,libstdc++.so.6} /lib/aarch64-linux-gnu/ 2>/dev/null || true
+          ls /proc/sys/fs/binfmt_misc/ | grep -i aarch || true
+          chmod +x native-engine/jieqi/build-smoke/jieqi-test
+          ( printf 'uci\n'; sleep 2; printf 'isready\n'; sleep 2; printf 'position startpos\ngo movetime 800\n'; sleep 10; printf 'quit\n' ) | \
+            native-engine/jieqi/build-smoke/jieqi-test > jieqi_out.txt 2>&1 || true
+          cat jieqi_out.txt
+          grep -q 'id name' jieqi_out.txt && echo JIEQI_ID_OK
+          grep -q 'bestmove' jieqi_out.txt && echo JIEQI_BESTMOVE_OK
+      - name: Upload libjieqi.so artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: libjieqi-arm64
+          path: native-engine/jieqi/build-ndk/libjieqi.so
+          if-no-files-found: error
+
   build-native-lib:
     name: Cross-build libgomoku.so (aarch64 Android, NDK)
     runs-on: ubuntu-latest
