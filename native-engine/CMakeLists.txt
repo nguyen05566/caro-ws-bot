@@ -4,8 +4,8 @@ project(gomoku LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Rapfi source tree (cloned by CI next to this directory)
-set(RAPFI "${CMAKE_SOURCE_DIR}/rapfi/Rapfi")
+# Rapfi source tree (cloned by CI in the repo root, next to native-engine/)
+set(RAPFI "${CMAKE_SOURCE_DIR}/../rapfi/Rapfi")
 
 file(GLOB RAPFI_SOURCES CONFIGURE_DEPENDS
     "${RAPFI}/command/*.cpp"
