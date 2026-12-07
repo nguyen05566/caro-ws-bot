@@ -8,6 +8,7 @@ on:
       - 'build_embryo_apk.sh'
       - 'embryo-engine/**'
       - 'embryo-android/**'
+      - 'native-engine/**'
       - 'GameVH_AutoCaro_v2_embryo.apk'
 permissions:
   contents: read

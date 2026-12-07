@@ -102,36 +102,46 @@ Java_com_autobot_NativeEngine_nativeSetBoard(JNIEnv *env, jclass, jbyteArray jbo
     g_board->newGame(g_rule);
 
     int selfCount = 0, oppoCount = 0;
-    for (int y = 0; y < rows; ++y) {
+    for (int y = 0; y < rows; ++y)
         for (int x = 0; x < cols; ++x) {
             int v = arr[y * cols + x];
             if (v == 1) selfCount++;
             else if (v == 2) oppoCount++;
         }
-    }
-    // The engine always considers the first placed stone black; mirror the
-    // protocol convention: SELF entries become the selfColor, OPPO the other.
-    Color selfColor = (me == 1) ? BLACK : WHITE;
-    (void)selfCount; (void)oppoCount;
 
-    for (int y = 0; y < rows; ++y) {
-        for (int x = 0; x < cols; ++x) {
-            int v = arr[y * cols + x];
-            if (v != 1 && v != 2)
-                continue;
-            Color toPlace = (v == 1) ? selfColor : ~selfColor;
-            // Insert a pass if the side to move does not match the stone color.
-            int guard = 0;
-            while (g_board->sideToMove() != toPlace && guard++ < 2) {
-                g_board->move(g_rule, Pos::PASS);
+    // Determine colors by stone counts: the side to move (we are called only
+    // when it is our turn) either has as many stones as the opponent (we are
+    // black) or one fewer (we are white).
+    Color selfColor;
+    if (selfCount == oppoCount || selfCount == oppoCount + 1)
+        selfColor = BLACK;
+    else
+        selfColor = WHITE;
+    int blackMarker = (selfColor == BLACK) ? 1 : 2;
+
+    // Place all black stones first, then all white stones; a PASS bridges the
+    // color groups when the counts are uneven.
+    auto place = [&](int marker, Color color) -> bool {
+        int guard = 0;
+        for (int y = 0; y < rows; ++y) {
+            for (int x = 0; x < cols; ++x) {
+                if (arr[y * cols + x] != marker)
+                    continue;
+                while (g_board->sideToMove() != color && guard++ < 2) {
+                    g_board->move(g_rule, Pos::PASS);
+                }
+                Pos pos(x, y);
+                if (!g_board->isLegal(pos))
+                    return false;
+                g_board->move(g_rule, pos);
             }
-            Pos pos(x, y);
-            if (!g_board->isLegal(pos)) {
-                env->ReleaseByteArrayElements(jboard, arr, JNI_ABORT);
-                return -1;
-            }
-            g_board->move(g_rule, pos);
         }
+        return true;
+    };
+    (void)me;
+    if (!place(blackMarker, BLACK) || !place(3 - blackMarker, WHITE)) {
+        env->ReleaseByteArrayElements(jboard, arr, JNI_ABORT);
+        return -1;
     }
     env->ReleaseByteArrayElements(jboard, arr, JNI_ABORT);
     return 0;
