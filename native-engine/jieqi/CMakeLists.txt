@@ -11,7 +11,6 @@ file(GLOB_RECURSE JIEQI_SOURCES CONFIGURE_DEPENDS
     "${SRC}/*.cpp"
 )
 list(FILTER JIEQI_SOURCES EXCLUDE REGEX ".*/main\\.cpp$")
-list(FILTER JIEQI_SOURCES EXCLUDE REGEX ".*/benchmark\\.cpp$")
 
 add_library(jieqi SHARED
     ${JIEQI_SOURCES}
