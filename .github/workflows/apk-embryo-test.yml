@@ -45,7 +45,9 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release
           ninja -C build-smoke jieqi-test
           ls -lh build-smoke/jieqi-test
-      - name: Register aarch64 binfmt + smoke test UCI
+      - name: Register aarch64 binfmt handler
+        uses: docker/setup-qemu-action@v3
+      - name: Smoke test UCI
         run: |
           set -e
           sudo mkdir -p /lib/aarch64-linux-gnu
