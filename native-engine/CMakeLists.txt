@@ -28,9 +28,7 @@ list(FILTER RAPFI_SOURCES EXCLUDE REGEX ".*/command/gomocup\\.cpp$")
 add_library(gomoku SHARED
     ${RAPFI_SOURCES}
     gomoku_jni.cpp
-    "${RAPFI}/external/lz4/src/lz4.c"
-    "${RAPFI}/external/lz4/src/lz4frame.c"
-    "${RAPFI}/external/lz4/src/lz4hc.c"
+    "${RAPFI}/external/lz4/src/lz4_all.c"
     "${RAPFI}/external/lz4/src/xxhash.c"
 )
 
