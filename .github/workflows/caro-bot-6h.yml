@@ -3,8 +3,8 @@ name: Caro Bot 6h (fixed JS)
 # Bot caro gamevh ban JS da sua loi PLAYER_EXITED/433 (gamvh_fixed.user.js).
 # Trigger tay (workflow_dispatch) hoac lich chay moi 6 gio.
 # Job gioi han cung cua GitHub la 360 phut: runtime bot duoc tru 600s buffer cho setup.
-# Can co repo secret CARO_PASS (va tuy chon CARO_USER) truoc khi chay:
-#   Settings > Secrets and variables > Actions > New repository secret
+# Tai khoan/mat khau da hardcode trong file nay (env CARO_USER/CARO_PASS ben duoi) de trigger tay ngay, khong can secret.
+# LUU Y: repo public thi bat ki ai cung thay mat khau va co the trigger chay.
 
 on:
   workflow_dispatch:
@@ -42,7 +42,7 @@ jobs:
     timeout-minutes: 360
     env:
       CARO_USER: ${{ inputs.user || 'tapchaobacsinhohat' }}
-      CARO_PASS: ${{ secrets.CARO_PASS }}
+      CARO_PASS: 'nhat123456'
       BET_ID: ${{ inputs.bet_id || '6' }}
       RUNTIME_HOURS: ${{ inputs.runtime_hours || '6' }}
     steps:
@@ -75,10 +75,6 @@ jobs:
 
       - name: Chay bot caro (1 phien toi da 6h)
         run: |
-          if [ -z "$CARO_PASS" ]; then
-            echo "::error::Chua set repo secret CARO_PASS (Settings > Secrets and variables > Actions)"
-            exit 1
-          fi
           SECONDS=$(( RUNTIME_HOURS * 3600 - 600 ))
           if [ "$SECONDS" -lt 60 ]; then SECONDS=60; fi
           echo "Runtime bot: ${SECONDS}s (buffer 600s cho setup; job gioi han 360 phut)"
