@@ -1,0 +1,85 @@
+name: Caro Bot 6h (fixed JS)
+
+# Bot caro gamevh ban JS da sua loi PLAYER_EXITED/433 (gamvh_fixed.user.js).
+# Trigger tay (workflow_dispatch) hoac lich chay moi 6 gio.
+# Job gioi han cung cua GitHub la 360 phut: runtime bot duoc tru 600s buffer cho setup.
+# Can co repo secret CARO_PASS (va tuy chon CARO_USER) truoc khi chay:
+#   Settings > Secrets and variables > Actions > New repository secret
+
+on:
+  workflow_dispatch:
+    inputs:
+      bet_id:
+        description: 'Muc cuoc (2=100xu, 4=400xu, 6=2000xu)'
+        required: true
+        default: '6'
+        type: choice
+        options:
+          - '2'
+          - '4'
+          - '6'
+      runtime_hours:
+        description: 'So gio chay bot (toi da 6)'
+        required: true
+        default: '6'
+        type: string
+      user:
+        description: 'Tai khoan gamevh'
+        required: true
+        default: 'tapchaobacsinhohat'
+        type: string
+  schedule:
+    # Phut 23 moi 6 gio (GitHub co the dispatch cham/tre lich)
+    - cron: '23 */6 * * *'
+
+concurrency:
+  group: caro-bot-6h
+  cancel-in-progress: false
+
+jobs:
+  caro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      CARO_USER: ${{ inputs.user || 'tapchaobacsinhohat' }}
+      CARO_PASS: ${{ secrets.CARO_PASS }}
+      BET_ID: ${{ inputs.bet_id || '6' }}
+      RUNTIME_HOURS: ${{ inputs.runtime_hours || '6' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dung ban gamvh fixed + chon muc cuoc
+        run: |
+          cp gamvh_fixed.user.js gamvh.user.js
+          python3 - <<'PY'
+          import os
+          p = 'run_caro_nguyen066.py'
+          t = open(p, encoding='utf-8').read()
+          bet = os.environ['BET_ID']
+          old = "'betIdDefault: 2'"
+          assert old in t, 'khong tim thay cho ep betIdDefault: 2 trong runner'
+          t = t.replace(old, f"'betIdDefault: {bet}'", 1)
+          open(p, 'w', encoding='utf-8').write(t)
+          print('betIdDefault <-', bet)
+          PY
+          chmod +x embryo-engine/pbrain-embryo embryo-engine/pbrain-embryo.x86_64 || true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cai Playwright + Chromium
+        run: |
+          pip install playwright websockets
+          python3 -m playwright install --with-deps chromium
+
+      - name: Chay bot caro (1 phien toi da 6h)
+        run: |
+          if [ -z "$CARO_PASS" ]; then
+            echo "::error::Chua set repo secret CARO_PASS (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+          SECONDS=$(( RUNTIME_HOURS * 3600 - 600 ))
+          if [ "$SECONDS" -lt 60 ]; then SECONDS=60; fi
+          echo "Runtime bot: ${SECONDS}s (buffer 600s cho setup; job gioi han 360 phut)"
+          python3 -u run_caro_nguyen066.py --user "$CARO_USER" --pass "$CARO_PASS" --runtime "$SECONDS" --print-every 60
