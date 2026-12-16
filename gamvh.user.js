@@ -23,6 +23,7 @@
     rematchTimeout: 30000,    // ms — không start lại → rời bàn, tạo bàn mới
     createRetry: 10000,
     createIdle: 6000,
+    staleTableMs: 600000,      // ms — bàn trôi mà không có đối thủ thì reload lấy bàn mới
     autoScale: false,          // false = cược cố định (đang đặt 400xu)
     engineBridge: true,        // xin nước từ engine ngoài (embryo) qua runner
     bridgeTimeout: 20000,      // ms — hết hạn request embryo → fallback engine JS
@@ -801,6 +802,14 @@ function GomokuEngine() {
       if (S.on && S.atTable && !S.playing && !S.pendingMove) {
         S.readySent = true;
         send(frameReady(), 'SET_READY (loop)');
+      }
+      // bàn trôi quá lâu mà không có đối thủ → reload để lấy bàn mới (tránh nghían cục whole session)
+      if (S.on && S.atTable && !S.playing && !S.creating && S.lastCreate &&
+          Date.now() - S.lastCreate > CFG.staleTableMs) {
+        log('↻ Bàn trôi >' + (CFG.staleTableMs / 60000) + 'p không có đối thủ → reload lấy bàn mới');
+        clearInterval(S.readyLoop); clearTimeout(S.readyTimer);
+        S.atTable = false; S.playing = false; S.readySent = false;
+        location.reload();
       }
     }, 20000);
   }
