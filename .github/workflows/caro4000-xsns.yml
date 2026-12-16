@@ -29,17 +29,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Dung gamvh fixed + ep muc cuoc 4000xu
+      - name: Dung gamvh fixed (da sua ban troi, muc 4000xu)
         run: |
           cp gamvh_fixed.user.js gamvh.user.js
-          python3 - <<'PY'
-          import re
-          p = 'run_caro_nguyen066.py'
-          t = open(p, encoding='utf-8').read()
-          t = re.sub(r"betIdDefault:\s*\d+", "'betIdDefault: 7'", t, count=1)
-          open(p, 'w', encoding='utf-8').write(t)
-          print('betIdDefault <- 7 (4000xu)')
-          PY
           chmod +x embryo-engine/pbrain-embryo embryo-engine/pbrain-embryo.x86_64 || true
 
       - uses: actions/setup-python@v5
