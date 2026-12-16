@@ -1,0 +1,29 @@
+name: "Caro 4000xu - qpcy (6h)"
+on:
+  workflow_dispatch:
+concurrency:
+  group: caro4000-qpcy
+  cancel-in-progress: true
+jobs:
+  bot-qpcy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      CARO_USER: qpcy
+      CARO_PASS: ${{ secrets.PASS_QPCY }}
+      CARO_PROFILE: /tmp/kilo/gvh_profile_qpcy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cai dependency + Chromium
+        run: |
+          pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Chuan bi engine/profile
+        run: |
+          chmod +x embryo-engine/pbrain-embryo embryo-engine/pbrain-embryo.x86_64 || true
+          mkdir -p /tmp/kilo
+      - name: Chay bot qpcy muc 4000xu (~5h50m, gioi han job 6h)
+        run: timeout 21600 python3 -u run_caro_nguyen066.py --user "$CARO_USER" --pass "$CARO_PASS" --profile "$CARO_PROFILE" --runtime 21000 --print-every 300

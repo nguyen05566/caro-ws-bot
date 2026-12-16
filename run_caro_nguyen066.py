@@ -16,7 +16,7 @@ như file này cho mỗi tài khoản, profile/log riêng từng tài khoản.
 Dùng đơn lẻ: python3 run_caro_nguyen066.py --user thanhd_5707 --pass tuanh123 --runtime 28800
 Dừng: pkill -f run_caro_nguyen066.py
 """
-import sys, time, argparse, signal, re
+import os, sys, time, argparse, signal, re
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -52,7 +52,7 @@ def main():
     # Safety net: ép cược 100xu + không LEAVE/reload vì "nâng cược" ngay khi nạp
     # script, kể cả khi gamvh.user.js trên máy là bản cũ (400xu). Idempotent:
     # với bản v2.4.0 hiện tại (đã 100xu) các thay này là no-op.
-    script = re.sub(r'betIdDefault:\s*\d+', 'betIdDefault: 2', script, count=1)
+    script = re.sub(r'betIdDefault:\s*\d+', 'betIdDefault: 7', script, count=1)
     script = script.replace('if (want > cur) {',
                             'if (CFG.autoScale && cur != null && want > cur) {', 1)
 
@@ -96,16 +96,16 @@ def main():
     signal.signal(signal.SIGTERM, _on_term)
     signal.signal(signal.SIGINT, _on_term)
 
-    log(f'bot={user} | profile={profile} | bet=100xu (trong gamvh.user.js)')
+    log(f'bot={user} | profile={profile} | bet=4000xu (betIdDefault=7)')
 
     engine = None
     ctx = None
     try:
         with sync_playwright() as p:
             ctx = p.chromium.launch_persistent_context(
-                user_data_dir=profile, headless=True,
+                user_data_dir=profile, headless=True, ignore_https_errors=True, **({'proxy': {'server': os.environ['CARO_PROXY']}} if os.environ.get('CARO_PROXY') else {}),
                 args=[
-                    '--no-sandbox', '--disable-dev-shm-usage',
+                    '--no-sandbox', '--disable-dev-shm-usage', '--ignore-certificate-errors',
                     '--renderer-process-limit=1',
                     '--disable-extensions', '--disable-background-networking', '--disable-sync',
                     '--disable-default-apps', '--no-first-run', '--no-default-browser-check',

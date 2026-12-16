@@ -1039,6 +1039,7 @@ function GomokuEngine() {
           br.u8();
           const slot = br.i8();
           const playing = br.u8() === 1;
+          S.playing = playing; // dong bo trang thai that tu server (fix ket van do 407 reset)
           const pc = br.u8();
           for (let i = 0; i < pc; i++) {
             const sid = br.i8();
@@ -1078,13 +1079,14 @@ function GomokuEngine() {
         break;
       }
       case CMD.PLAYER_EXITED: {
-        // ở lại bàn — SET_READY chờ người mới (LEAVE làm hỏng place-state WS)
+        // 407 còn được server broadcast khi người khác/khán giả rời bàn khác — KHÔNG reset
+        // playing/slot/bridge: ván đang đánh vẫn tiếp tục phía server (đã gây thua hết giờ
+        // hàng loạt ở bàn 2000xu). Chỉ xin TABLE_DATA để đồng bộ trạng thái thật; khi
+        // không đang đánh thật thì mới SET_READY chờ người mới.
         if (S.atTable && S.on) {
-          S.playing = false; S.mySymbol = null; S.mySid = null; S.myLastSent = null; S.mySentOk = false; S.bannedCell = null;
-          cancelBridge();
-          log('Đối thủ rời — chờ người mới...');
-          status('Chờ đối thủ mới...');
-          scheduleReady('chờ người mới');
+          log('PLAYER_EXITED (co the broadcast) — xin TABLE_DATA xac nhan trang thai');
+          send(frameGetTable(), 'GET_TABLE (sau PLAYER_EXITED)');
+          if (!S.playing) scheduleReady('chờ người mới');
         }
         break;
       }
