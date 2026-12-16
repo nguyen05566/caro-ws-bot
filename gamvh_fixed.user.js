@@ -23,7 +23,8 @@
     rematchTimeout: 30000,    // ms — không start lại → rời bàn, tạo bàn mới
     createRetry: 10000,
     createIdle: 6000,
-    autoScale: false,          // false = cược cố định (đang đặt 400xu)
+    staleTableMs: 600000,      // ms — bàn trôi mà không có đối thủ thì reload lấy bàn mới
+    autoScale: false,          // false = cược cố định (đang đặt 4000xu)
     engineBridge: true,        // xin nước từ engine ngoài (embryo) qua runner
     bridgeTimeout: 20000,      // ms — hết hạn request embryo → fallback engine JS
   };
@@ -772,7 +773,7 @@ function GomokuEngine() {
     S.createTimer = setTimeout(tryCreate, delay || 500);
   }
   function desiredBetId(bal) {
-    const ladder = [20, 40, 100, 200, 400, 1000, 2000];
+    const ladder = [20, 40, 100, 200, 400, 1000, 2000, 4000];
     if (bal >= 100) return 2;                            // đủ xu → cược 100xu
     const cap = Math.max(20, Math.floor(bal / 5));        // sắp cạn → hạ theo 20% số dư
     let id = 0;
@@ -781,7 +782,7 @@ function GomokuEngine() {
   }
   function tryCreate() {
     if (!S.on || S.atTable || S.creating || !S.ws || S.ws.readyState !== 1) return;
-    const ladder = [20, 40, 100, 200, 400, 1000, 2000];
+    const ladder = [20, 40, 100, 200, 400, 1000, 2000, 4000];
     let betId = CFG.autoScale ? desiredBetId(S.balance) : S.betId;
     if (S.balance > 0 && S.balance < (ladder[betId] || 20)) {
       log('⚠ Balance ' + S.balance.toLocaleString('vi-VN') + ' không đủ cược ' + betLabel(betId));
@@ -802,6 +803,14 @@ function GomokuEngine() {
         S.readySent = true;
         send(frameReady(), 'SET_READY (loop)');
       }
+      // bàn trôi quá lâu mà không có đối thủ → reload để lấy bàn mới (tránh nghían cục whole session)
+      if (S.on && S.atTable && !S.playing && !S.creating && S.lastCreate &&
+          Date.now() - S.lastCreate > CFG.staleTableMs) {
+        log('↻ Bàn trôi >' + (CFG.staleTableMs / 60000) + 'p không có đối thủ → reload lấy bàn mới');
+        clearInterval(S.readyLoop); clearTimeout(S.readyTimer);
+        S.atTable = false; S.playing = false; S.readySent = false;
+        location.reload();
+      }
     }, 20000);
   }
   function scheduleReady(label) {
@@ -815,7 +824,7 @@ function GomokuEngine() {
     }, CFG.readyDelay);
   }
   function betLabel(id) {
-    const ladder = [20, 40, 100, 200, 400, 1000, 2000];
+    const ladder = [20, 40, 100, 200, 400, 1000, 2000, 4000];
     return (ladder[id] !== undefined ? ladder[id] : 'id' + id) + 'xu';
   }
 

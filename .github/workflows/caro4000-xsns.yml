@@ -1,29 +1,59 @@
 name: "Caro 4000xu - xsns (6h)"
+
+# Bot caro gamevh ban JS da sua loi PLAYER_EXITED/433 + ban sua ban troi (gamvh_fixed.user.js).
+# Trigger tay (workflow_dispatch). Tai khoan/mat khau hardcode trong file (env CARO_USER/CARO_PASS).
+# LUU NHO: repo public thi bat ki ai cung thay mat khau va co the trigger chay.
+
 on:
   workflow_dispatch:
+    inputs:
+      runtime_hours:
+        description: 'So gio chay bot (toi da 6)'
+        required: true
+        default: '6'
+        type: string
+
 concurrency:
   group: caro4000-xsns
   cancel-in-progress: true
+
 jobs:
   bot-xsns:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
       CARO_USER: xsns
-      CARO_PASS: ${{ secrets.PASS_XSNS }}
-      CARO_PROFILE: /tmp/kilo/gvh_profile_xsns
+      CARO_PASS: 'nhat123456'
+      BET_ID: '7'
+      RUNTIME_HOURS: ${{ inputs.runtime_hours || '6' }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Dung gamvh fixed + ep muc cuoc 4000xu
+        run: |
+          cp gamvh_fixed.user.js gamvh.user.js
+          python3 - <<'PY'
+          import re
+          p = 'run_caro_nguyen066.py'
+          t = open(p, encoding='utf-8').read()
+          t = re.sub(r"betIdDefault:\s*\d+", "'betIdDefault: 7'", t, count=1)
+          open(p, 'w', encoding='utf-8').write(t)
+          print('betIdDefault <- 7 (4000xu)')
+          PY
+          chmod +x embryo-engine/pbrain-embryo embryo-engine/pbrain-embryo.x86_64 || true
+
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-      - name: Cai dependency + Chromium
+          python-version: '3.12'
+
+      - name: Cai Playwright + Chromium
         run: |
-          pip install playwright
+          pip install playwright websockets
           python3 -m playwright install --with-deps chromium
-      - name: Chuan bi engine/profile
+
+      - name: Chay bot caro (1 phien toi da 6h)
         run: |
-          chmod +x embryo-engine/pbrain-embryo embryo-engine/pbrain-embryo.x86_64 || true
-          mkdir -p /tmp/kilo
-      - name: Chay bot xsns muc 4000xu (~5h50m, gioi han job 6h)
-        run: timeout 21600 python3 -u run_caro_nguyen066.py --user "$CARO_USER" --pass "$CARO_PASS" --profile "$CARO_PROFILE" --runtime 21000 --print-every 300
+          SECONDS=$(( RUNTIME_HOURS * 3600 - 600 ))
+          if [ "$SECONDS" -lt 60 ]; then SECONDS=60; fi
+          echo "Runtime bot: ${SECONDS}s (buffer 600s cho setup; job gioi han 360 phut)"
+          python3 -u run_caro_nguyen066.py --user "$CARO_USER" --pass "$CARO_PASS" --runtime "$SECONDS" --print-every 60
